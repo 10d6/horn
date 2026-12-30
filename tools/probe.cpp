@@ -2,6 +2,7 @@
 //
 // Each line: midi breath opening lipHz mass closing swell buzz buzzCentre buzzPeriods ratio seconds (Player.h's Hold).
 // Or: L midi loudness ratio seconds, for the settings in Range.h.
+// Or: S midi to loudness slurSeconds, for a slur after 0.6 s of 1.3, with the start tongued and nothing random.
 // Writes 44.1 kHz floats, one note after another.
 #include <cmath>
 #include <cstdio>
@@ -17,9 +18,14 @@ int main() {
   while (std::fgets(line, sizeof line, stdin)) {
     int midi = 0;
     double loudness = 0, ratio = 1, seconds = 1;
+    int to = 0;
+    double slur = 0.02;
     horn::Hold h;
     player->reset();
-    if (std::sscanf(line, "L %d %lf %lf %lf", &midi, &loudness, &ratio, &seconds) == 4) {
+    if (std::sscanf(line, "S %d %d %lf %lf", &midi, &to, &loudness, &slur) == 4) {
+      player->start(midi, loudness);
+      seconds = 1.3;
+    } else if (std::sscanf(line, "L %d %lf %lf %lf", &midi, &loudness, &ratio, &seconds) == 4) {
       player->start(midi, loudness, ratio);
     } else if (std::sscanf(line, "%d %lf %lf %lf %lf %lf %lf %lf %lf %lf %lf %lf", &midi, &h.breath, &h.opening, &h.lipHz, &h.mass, &h.closing,
                            &h.swell, &h.buzz, &h.buzzCentre, &h.buzzPeriods, &ratio, &seconds) == 12) {
@@ -31,7 +37,10 @@ int main() {
     }
     const int skip = player->latency(), n = static_cast<int>(seconds * 44100);
     std::vector<float> out(static_cast<std::size_t>(n + skip + horn::Horn::kMaxFrames));
-    for (int i = 0; i < n + skip; i += horn::Horn::kMaxFrames) player->render(&out[static_cast<std::size_t>(i)], horn::Horn::kMaxFrames);
+    for (int i = 0; i < n + skip; i += horn::Horn::kMaxFrames) {
+      if (to && i / horn::Horn::kMaxFrames == static_cast<int>(0.6 * 44100 + skip) / horn::Horn::kMaxFrames) player->slur(to, loudness, 1, slur);
+      player->render(&out[static_cast<std::size_t>(i)], horn::Horn::kMaxFrames);
+    }
     std::fwrite(&out[static_cast<std::size_t>(skip)], sizeof(float), static_cast<std::size_t>(n), stdout);
   }
 }

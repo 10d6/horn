@@ -79,10 +79,14 @@ class Horn {
   void start(int midi, const Hold& hold, double ratio = 1, const Style& style = {}, std::uint32_t seed = 1);
   // While it sounds. The change is spread over the next `frames`.
   void set(double loudness, double ratio, int frames);
+  // On to another note without the tongue: the lips and the tube both move, over `seconds`.
+  void slur(int midi, double loudness, double ratio, double seconds);
   void setUnsteadiness(double wanderCents, double grainCents) { note.setUnsteadiness(wanderCents, grainCents); }
   void stop(double seconds = Note::kDefaultStop) { note.stop(seconds); }
   static constexpr double kMaxBend = 1.26;   // about 4 semitones either way
   bool blowing() const { return note.blowing(); }
+  // How often this note has been missed and corrected.
+  int corrections() const { return tries; }
   // False once a stopped note has rung out, and before the first.
   bool sounding() const { return alive; }
 
@@ -93,13 +97,21 @@ class Horn {
   int latency() const;
 
  private:
+  double wantedHz() const;
+  void listen(float x);
+
   const Filters* filters = nullptr;
-  int fingering = 0;
-  double loudness = 0, ratio = 1;
+  int fingering = 0;                       // what the lips are playing or moving to
+  int fingerings[Lips::kTubes] = {};       // and what each tube of theirs is
+  double loudness = 0, ratio = 1;   // ratio: the bore's tuning, the drift taken off
+  double wanted = 1;                // the pitch asked for, over the fingering's in equal temperament
   bool alive = false;
   int quietFrames = 0;
+  float shares[Lips::kTubes] = {1};
   Lips lips;
   Note note;
+  Ear ear;
+  int tries = 0;
   Steepening steepening;
   History<256> pressure, flow, fast;    // at the fast rate
   History<512> wave;                    // at the output's

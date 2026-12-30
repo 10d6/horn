@@ -4,6 +4,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -19,6 +20,7 @@ struct Hold {
   // The start: breath swells over `swell` seconds, and a soft buzz of the lips
   // near the pitch comes and goes over `buzzPeriods` of theirs.
   double swell = 0.03, buzz = 0, buzzCentre = 0, buzzPeriods = 8;
+  double slurBuzz = 0;   // the same when it is slurred to
 };
 
 // loudness: 0 = pp, 1 = mf, 2 = ff, and anything between. ratio: the bore's tuning (Lips::setBore).
@@ -47,6 +49,7 @@ inline Hold holdFor(const Bore& bore, double loudness, double ratio = 1) {
   h.buzz = mix(&Setting::buzz);
   h.buzzCentre = h.swell * mix(&Setting::buzzCentre);
   h.buzzPeriods = mix(&Setting::buzzPeriods);
+  h.slurBuzz = mix(&Setting::slurBuzz);
   // The player holds the opening under pressure: the rest position is whatever gives it.
   h.rest = h.opening - h.breath / (h.mass * std::pow(2 * kPi * h.lipHz, 2));
   return h;
@@ -84,6 +87,7 @@ class Drift {
     from = r.normal();
     to = r.normal();
   }
+  void setSpeed(double hz, double rate) { step = hz / rate; }
   double next(Random& r) {
     const double v = from + (to - from) * at * at * (3 - 2 * at);
     at += step;
@@ -97,6 +101,61 @@ class Drift {
 
  private:
   double step = 0, at = 0, from = 0, to = 0;
+};
+
+// The player's ear: whether the horn sounds the note that was meant. A lip slur
+// can catch the harmonic beside it, or two at once, or slip to one a little
+// later, and would stay there.
+//
+// It asks, again and again, how well the sound repeats after two periods of the
+// wanted note: at least 0.89 of 1 when it is right (750 random lines), and 0.6
+// or less when it isn't. One period is too few to tell close harmonics apart.
+class Ear {
+ public:
+  void setRate(double rate) {
+    every = std::max(1, static_cast<int>(std::lround(rate / 44100)));
+    listenRate = rate / every;
+    clear();
+  }
+  void clear() {
+    heard.fill(0);
+    waiting = -1;
+  }
+  // Judge the next note from `after` seconds on.
+  void expect(double hz, double after) {
+    period = std::clamp(static_cast<int>(std::lround(2 * listenRate / hz)), 1, kLongest - 1);   // two of them
+    waiting = static_cast<int>(after * listenRate) + period;
+    window = std::max(3 * period, static_cast<int>(0.04 * listenRate));
+    left = window;
+    same = all = 0;
+  }
+  void retune(double hz) { period = std::clamp(static_cast<int>(std::lround(2 * listenRate / hz)), 1, kLongest - 1); }
+  // True when what it has just heard isn't the note.
+  bool wrong(float x) {
+    if (++skipped < every) return false;
+    skipped = 0;
+    heard[static_cast<std::size_t>(at)] = x;
+    const float before = heard[static_cast<std::size_t>((at - period + kLongest) % kLongest)];
+    at = (at + 1) % kLongest;
+    if (waiting < 0 || waiting-- > 0) return false;
+    waiting = 0;   // waited long enough
+    same += x * before;
+    all += 0.5f * (x * x + before * before);
+    if (--left > 0) return false;
+    const bool missed = same < kAlike * all;
+    same = all = 0;
+    left = window;
+    return missed;
+  }
+
+ private:
+  static constexpr int kLongest = 2048;     // samples: two periods of 43 Hz
+  static constexpr float kAlike = 0.75f;
+
+  std::array<float, kLongest> heard{};
+  double listenRate = 44100;
+  float same = 0, all = 0;
+  int every = 1, skipped = 0, at = 0, period = 100, waiting = -1, window = 0, left = 0;
 };
 
 // How a note is begun and how steadily it is held. The defaults here are a
@@ -125,29 +184,40 @@ class Note {
     // Softer: a slower breath and less tongue. Harder: the reverse.
     const double slower = std::pow(a < 0.5 ? kSoftSwell : kHardSwell, std::abs(2 * a - 1));
     swell = hold.swell * slower;
-    buzz = hold.buzz * (a < 0.5 ? kSoftBuzz + (1 - kSoftBuzz) * 2 * a : 1 + (kHardBuzz - 1) * (2 * a - 1));
-    buzzCentre = hold.buzzCentre * slower;
-    // High notes move less; the lowest wander more (KB §6.5, §6.8).
+    const double strength = hold.buzz * (a < 0.5 ? kSoftBuzz + (1 - kSoftBuzz) * 2 * a : 1 + (kHardBuzz - 1) * (2 * a - 1));
     const double f = hold.resonanceHz;
-    const double high = std::min(1.0, std::pow(400 / f, 1.5));
-    restless = high * std::pow(std::max(1.0, 131 / f), 0.8);
-    settling = style.settling * high * std::clamp(1 + style.spread * random.normal(), 0.0, 1.6);
+    settleFor(f);
+    settling = style.settling * std::min(1.0, std::pow(400 / f, 1.5)) * std::clamp(1 + style.spread * random.normal(), 0.0, 1.6);
     speed = style.speed;
     slow.start(5, rate, random);
     quick.start(f, rate, random);
     setUnsteadiness(style.wander, style.grain);
     tension = tensionAt(slow.next(random), quick.next(random));
-    buzzHz = h.lipHz * tension;
+    aim(hold, strength, hold.buzzCentre * slower, hold.buzzPeriods);
   }
 
-  // The player changes the hold, over the next `samples`.
+  // The player changes the hold, over the next `samples`, or by the end of a
+  // longer change already under way.
   void moveTo(const Hold& hold, int samples) {
     goal = hold;
-    left = std::max(samples, 1);
+    left = std::max({samples, left, 1});
   }
+  // To another note, without the tongue. The lips keep vibrating towards it: a
+  // buzz at the new pitch, just as the change is done. Without it most slurs
+  // leave a hole in the sound, and many stick on another harmonic.
+  void slurTo(const Hold& hold, int samples) {
+    left = 0;
+    moveTo(hold, samples);
+    const double seconds = samples * dt, slower = std::clamp(std::sqrt(seconds / 0.02), 1.0, 1.8);
+    aim(hold, hold.slurBuzz * slower, time + seconds + 0.005, 1.2 * hold.buzzPeriods);
+    settleFor(hold.resonanceHz);
+    quick.setSpeed(hold.resonanceHz, rate);
+  }
+  // Missed: buzz towards it again, harder each time.
+  void correct(double times) { aim(goal, goal.slurBuzz * times, time + 0.01, 1.2 * goal.buzzPeriods); }
   void setUnsteadiness(double wanderCents, double grainCents) {
     wander = kWanderGain * wanderCents * restless;
-    grain = kGrainGain * grainCents * std::min(1.0, h.resonanceHz / 262);
+    grain = kGrainGain * grainCents * grainy;
   }
 
   // The breath falls away over `seconds`, and the lips relax with it. Pressed
@@ -174,10 +244,9 @@ class Note {
       s.breath *= g;
       s.rest = h.opening * (kRelaxed + (1 - kRelaxed) * g) - (h.opening - h.rest) * g;
     }
-    const double length = h.buzzPeriods / buzzHz, x = time - buzzCentre;
-    if (std::abs(x) < length / 2 && stopping < 0)
-      s.push = (0.5 + 0.5 * std::cos(2 * kPi * x / length)) * std::cos(2 * kPi * h.resonanceHz * kBuzzSharp * x) *
-               4 / length * buzz * h.opening * 2 * kPi * buzzHz;
+    const double x = time - buzzCentre;
+    if (std::abs(x) < buzzLength / 2 && stopping < 0)
+      s.push = buzz * (0.5 + 0.5 * std::cos(2 * kPi * x / buzzLength)) * std::cos(2 * kPi * buzzHz * x);
     return s;
   }
   void advance() {
@@ -192,6 +261,7 @@ class Note {
       move(h.mass, goal.mass);
       move(h.closing, goal.closing);
       move(h.opening, goal.opening);
+      move(h.resonanceHz, goal.resonanceHz);
     }
     tension = tensionAt(slow.next(random), quick.next(random));
   }
@@ -204,6 +274,21 @@ class Note {
   static constexpr double kPitchPerTension = 0.126;          // cents of pitch per cent of tension
   static constexpr double kWanderGain = 2.8 / kPitchPerTension, kGrainGain = 2;
   static constexpr double kSoftSwell = 2.5, kHardSwell = 0.6, kSoftBuzz = 0.3, kHardBuzz = 1.8;
+
+  // A buzz of the lips for a note: swelling and fading over some of their periods, near its pitch.
+  void aim(const Hold& to, double strength, double centre, double periods) {
+    const double lips = to.lipHz * tension;
+    buzzLength = periods / lips;
+    buzzCentre = centre;
+    buzzHz = to.resonanceHz * kBuzzSharp;
+    buzz = 4 / buzzLength * strength * to.opening * 2 * kPi * lips;   // m/s2
+  }
+
+  // High notes move less; the lowest wander more (KB §6.5, §6.8).
+  void settleFor(double f) {
+    restless = std::min(1.0, std::pow(400 / f, 1.5)) * std::pow(std::max(1.0, 131 / f), 0.8);
+    grainy = std::min(1.0, f / 262);
+  }
 
   // The factor on the lips' tension: settling into pitch, wander and grain.
   double tensionAt(double slowly, double quickly) const {
@@ -220,8 +305,8 @@ class Note {
   Drift slow, quick;
   int left = 0;
   double rate = 176400, dt = 1.0 / 176400, time = 0, stopping = -1, stopTime = kDefaultStop;
-  double swell = 0.03, buzz = 0, buzzCentre = 0, buzzHz = 100;
-  double tension = 1, settling = 0, speed = 1, wander = 0, grain = 0, restless = 1;
+  double swell = 0.03, buzz = 0, buzzCentre = 0, buzzLength = 1, buzzHz = 100;
+  double tension = 1, settling = 0, speed = 1, wander = 0, grain = 0, restless = 1, grainy = 1;
 };
 
 }  // namespace horn

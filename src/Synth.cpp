@@ -12,8 +12,9 @@ struct FrenchHorn;
 
 // One player. There is no kit envelope: the lips and the breath shape the note.
 //
-// Every note is tongued for now (slurs are PR 5 of docs/PLAN.md). A new note
-// starts on a horn of its own while the last one rings out, so nothing clicks.
+// In Legato, a note played while another is held is slurred to: the same lips on
+// the same horn, moving on. Any other note is tongued, on a horn of its own while
+// the last one rings out, so nothing clicks.
 struct Player : Voice {
   explicit Player(FrenchHorn& s) : synth(s) {}
 
@@ -31,14 +32,14 @@ struct Player : Voice {
   };
   std::array<Instrument, 3> instruments;
   int playing = -1;             // which one has the note
-  bool held = false, waiting = false;
+  bool held = false, waiting = false, slurred = false;
   int note = 60;                // the fingering: the nearest semitone to the key's pitch
   float velocity = 0;
   float sampleRate = 48000;
 };
 
 struct FrenchHorn : Synth {
-  Param dynamics, velLoudness, attack, velAttack, release;
+  Param dynamics, velLoudness, attack, velAttack, slur, release;
   Param settling, speed, spread, wander, grain;
 
   void defineParams(ParamBuilder& b) override {
@@ -47,6 +48,7 @@ struct FrenchHorn : Synth {
     velLoudness = b.add("dynamics.vel").name("Velocity to Loudness").range(0, 100).def(50).unit("%").group("Playing");
     attack = b.add("attack").name("Attack").range(0, 100).def(50).unit("%").group("Playing");
     velAttack = b.add("attack.vel").name("Velocity to Attack").range(0, 100).def(50).unit("%").group("Playing");
+    slur = b.add("slur").name("Slur").range(0.01, 0.06).def(0.02).unit("s").group("Playing");
     release = b.add("release").name("Release").range(0.06, 0.8).log().def(0.2).unit("s").group("Playing");
     settling = b.add("settle.amount").name("Settling").range(0, 150).def(50).unit("%").group("Player");
     speed = b.add("settle.speed").name("Settling Speed").range(0.25, 4).log().def(1).unit("x").group("Player");
@@ -77,6 +79,7 @@ void Player::prepare(const PrepareInfo& info) {
 void Player::start(const NoteOn& n, const StartInfo& s) {
   note = static_cast<int>(std::lround(s.pitch));
   velocity = n.vel;
+  slurred = s.legato;
   held = waiting = true;
 }
 
@@ -96,7 +99,13 @@ void Player::render(VoiceContext& ctx, Buffer& out) {
   // Scales, A4, bend, vibrato: the tube a little shorter or longer than the fingering's.
   const double ratio = ctx.pitchHz() / (440 * std::exp2((note - 69) / 12.0));
 
-  if (waiting) {
+  const bool inRange = note >= horn::kLowestNote && note <= horn::kHighestNote;
+  if (waiting && slurred && inRange && playing >= 0 && instruments[static_cast<std::size_t>(playing)].horn.blowing()) {
+    waiting = false;
+    auto& now = instruments[static_cast<std::size_t>(playing)].horn;
+    now.slur(note, loudness, ratio, ctx.get(synth.slur));
+    now.setUnsteadiness(ctx.get(synth.wander), ctx.get(synth.grain));
+  } else if (waiting) {
     waiting = false;
     if (playing >= 0) {   // the last note gives way
       auto& last = instruments[static_cast<std::size_t>(playing)];
@@ -104,7 +113,7 @@ void Player::render(VoiceContext& ctx, Buffer& out) {
       last.fade = last.gain / (kHandOver * sampleRate);
     }
     playing = -1;
-    if (note >= horn::kLowestNote && note <= horn::kHighestNote) {
+    if (inRange) {
       int free = 0;       // an idle horn, else the quietest
       for (int i = 1; i < static_cast<int>(instruments.size()); ++i) {
         const auto level = [this](int k) { auto& x = instruments[static_cast<std::size_t>(k)]; return x.horn.sounding() ? x.gain : -1.f; };

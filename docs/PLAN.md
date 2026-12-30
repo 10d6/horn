@@ -13,11 +13,12 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | **4. One set of rules across C4** (done) | `Range.h` replaces `kLow` and `kHigh`. Gentler loud starts at E♭3–B3; steadier pitch on low notes | No audible step in a chromatic scale at any loudness. *Listening* |
 | **5. Slurs and legato** (done) | Crossfade bores while the lips keep moving: lip slurs, valve slurs, changes of side. Low leaps first | Every slur up to an octave lands, at every loudness. *Listening* |
 | **6. Soft high notes** (done) | Added after listening to PR 5: pp goes on being soft above C4 | About 15 dB from pp to ff up to D5, and soft notes hold steady |
-| **7. Bend, vibrato, glide, tunings** (this one) | Bore and lips move together: PR 3 has it for scales, A4 and ±2 semitones of bend. Wide bends, glide between fingerings, a vibrato worth having | Notes stay in tune and don't jump to a neighbouring harmonic |
-| **8. Hand-stopping** | A continuous hand, open to stopped, on the smaller hand of KB §6.6 | The stopped note sits about a semitone up and sounds stopped. The least certain PR: the model won't give the metallic edge by itself |
-| **9. Room and placement** | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room | |
-| **10. Page, presets, section** | Final layout; solo and section presets; articulation keyswitches. In Poly each voice is another player, slightly different | |
-| **11. Performance and v0.1.0** | Worst case in the browser; the voice limit; SIMD or not; Ableton Live 11 | Tagged release |
+| **7. Bend, vibrato, glide, tunings** (done) | Bore and lips move together: PR 3 has it for scales, A4 and ±2 semitones of bend. Wide bends, glide between fingerings, a vibrato worth having | Notes stay in tune and don't jump to a neighbouring harmonic |
+| **8. The lips' vibrato and glissando** (this one) | Added after listening to PR 7: vibrato made by the embouchure, and Glide by way of the natural notes instead of a slide | It sounds like a horn player, not a trombone. *Listening* |
+| **9. Hand-stopping** | A continuous hand, open to stopped, on the smaller hand of KB §6.6 | The stopped note sits about a semitone up and sounds stopped. The least certain PR: the model won't give the metallic edge by itself |
+| **10. Room and placement** | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room | |
+| **11. Page, presets, section** | Final layout; solo and section presets; articulation keyswitches. In Poly each voice is another player, slightly different | |
+| **12. Performance and v0.1.0** | Worst case in the browser; the voice limit; SIMD or not; Ableton Live 11 | Tagged release |
 
 Gaps found in synthkit become small PRs there. What is learned here goes back
 to instrument-research.
@@ -40,6 +41,7 @@ to instrument-research.
 | PR 4 | Approved, no comments on the sound | | |
 | PR 5 | "The slurs sound good!" Around F♯4 softer notes don't sound as soft, which makes it a little hard to play; perhaps inherent in the horn? | It is in the recordings: that player's pp rises from 68 dB at C4 to 78 at F♯4 and 84 at C5, while ff rises only 6 dB. From pp to ff is 19 dB at C4 and 9 at C5. The model followed | PR 6: high pp made softer than recorded |
 | PR 6 | "That works" | | |
+| PR 7 | Vibrato "sounds close", but the technique is with the embouchure. Slides sound like a horn, but one associates them with a trombone | The vibrato was the tube's length and a little loudness, with the lips following. The slide stretched one tube: a trombone's way | PR 8: both made by the lips |
 
 ## Known before starting
 
@@ -110,7 +112,7 @@ numbers only, not by ear.
 - **Filters are shared by the whole process.** Each part of a multi used to build its
   own, which made the first note take 535 ms in the browser; now 160 ms.
 - **Browser speed** (Chromium, one cloud core): one player 11× real time, eight at ff
-  2.2×. Eight at ff also push the limiter by 2 dB. For PR 11.
+  2.2×. Eight at ff also push the limiter by 2 dB. For PR 12.
 
 ## Learned in PR 4
 
@@ -183,3 +185,20 @@ numbers only, not by ear.
   quite regular. It is a design, not a measurement: no recording of a horn's vibrato has been compared. Off by default, as
   orchestral players mostly play; aftertouch adds it.
 - **PR 3's and PR 6's rough low bends** (B1 at ff, 2 semitones down) don't show in the stretch trials.
+
+## Learned in PR 8
+
+- **The lips can make the vibrato by themselves.** The tube stays as it is. Per cent of their tension the pitch moves by 0.15 cents (C5)
+  to 0.31 (F2), nearly in proportion on every note; `kLean` in `Range.h` holds it. It holds to 200 cents of tension, 150 from C♯5 up, which
+  is about 30 cents of pitch up there and 50 low down. Beyond it notes break, so the depth stops there.
+- **Tension alone pumps the loudness,** by about 2 dB either way for 20 cents. Tightening has to take some of the lip out of
+  motion too (`kLighter`): then it is about 1 dB, up to 4 on the top notes. Mostly the sound is darkest when the pitch is highest.
+  PR 7's was loudest there.
+- **No recording of a horn's vibrato has been compared.** A search found no measurement of one either.
+- **A glissando is a run of natural notes.** Players tighten the embouchure and blow harder, flicking the valves or not
+  (Berv, quoted on hornmatters.com). In the model, tightening alone chokes the note: each harmonic needs lips of its own.
+  So `Glissando` picks the notes, on the F side with the last note's fingering, and each step is a slur from PR 5. A short glide skips some.
+- **Between neighbours there is nothing to run through,** so Glide is just a slur there.
+- **Every glide between two notes up to two octaves apart arrives** in tune, 13,176 of them (pp, mf, ff; 0.1, 0.3 and 1 s),
+  with at worst a 22 dB hole at a step, as in slurs. Random playing left no note sounding (160 passages).
+- **The pitch wheel still stretches the tube,** as PR 7 has it. A real player bends a note this far only by hand or half-valve.

@@ -154,4 +154,13 @@ inline constexpr double kPull[43][5] = {
   {-7.6, -4.0, 0.0, -9.5, 0.0},  // 77
 };
 
+// What the lips' tension does to the pitch: cents for each cent of theirs, swinging at 5.2 Hz (the average of pp, mf and ff).
+inline constexpr double kLean[43] = {
+  0.221, 0.212, 0.221, 0.244, 0.262, 0.296, 0.309, 0.297, 0.281, 0.266,
+  0.256, 0.243, 0.225, 0.213, 0.193, 0.190, 0.191, 0.196, 0.206, 0.191,
+  0.185, 0.176, 0.170, 0.181, 0.170, 0.162, 0.171, 0.170, 0.155, 0.151,
+  0.152, 0.147, 0.150, 0.150, 0.154, 0.160, 0.159, 0.160, 0.160, 0.165,
+  0.169, 0.182, 0.199,
+};
+
 }  // namespace horn

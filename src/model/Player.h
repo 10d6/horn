@@ -71,6 +71,10 @@ inline double pullFor(int midi, double semitones) {
   return row[j] + (row[j + 1] - row[j]) * (y - j);
 }
 
+// How far the lips may tighten or loosen from the note's own tension, in cents of
+// theirs. Further, and notes start to break; the highest go first.
+inline double leanLimit(int midi) { return midi < 73 ? 200 : 150; }
+
 // Small repeatable random numbers.
 class Random {
  public:
@@ -129,21 +133,20 @@ class Vibrato {
     quicker.start(1.3, rate, random);
     wider.start(0.9, rate, random);
   }
-  // Moves on by `samples`. depth: cents either way. It waits `delay` seconds, then grows.
-  void advance(int samples, double rate, double depth, double hz, double delay) {
+  // Moves on by `samples`. depth: cents either way, `reach` at
+  // most. It waits `delay` seconds, then grows.
+  void advance(int samples, double rate, double depth, double hz, double delay, double reach) {
     time += samples / rate;
     const double q = quicker.skip(samples, random), w = wider.skip(samples, random);
     phase += samples / rate * hz * (1 + 0.04 * q);
     phase -= std::floor(phase);
     const double grown = std::clamp((time - delay) / kGrows, 0.0, 1.0);
-    swing = depth * std::max(0.0, 1 + 0.15 * w) * grown * grown * (3 - 2 * grown) * std::sin(2 * kPi * phase);
+    swing = std::min(depth * std::max(0.0, 1 + 0.15 * w), reach) * grown * grown * (3 - 2 * grown) * std::sin(2 * kPi * phase);
   }
-  double semitones() const { return swing / 100; }
-  double loudness() const { return kLouder * swing; }   // of 0 to 2, added
+  double cents() const { return swing; }
 
  private:
   static constexpr double kGrows = 0.5;         // s
-  static constexpr double kLouder = 0.003;      // 20 cents: 0.5 dB or so either way
 
   Random random;
   Drift quicker, wider;
@@ -223,7 +226,8 @@ class Note {
 
   void start(const Hold& hold, const Style& style = {}, std::uint32_t seed = 1) {
     h = goal = hold;
-    left = 0;
+    left = leanLeft = 0;
+    lean = {};
     time = 0;
     stopping = -1;
     random.seed(seed);
@@ -267,6 +271,15 @@ class Note {
     grain = kGrainGain * grainCents * grainy;
   }
 
+  // The embouchure tighter (above 0) or looser than the note's own, by `cents` of
+  // the lips' frequency, reached over the next `samples`. The tube stays as it is.
+  // Tighter, less of the lips moves: with the tension alone, the sound would swell
+  // and fade by 2 dB for 20 cents of vibrato, and now it is about 1.
+  void setEmbouchure(double cents, int samples) {
+    leanTo = {std::exp2(cents / 1200), std::exp2(-kLighter * cents / 1200)};
+    leanLeft = std::max(samples, 1);
+  }
+
   // The breath falls away over `seconds`, and the lips relax with it. Pressed
   // together as hard as before, they would snap shut on the ringing tube: a
   // burst of noise at the end of every note.
@@ -280,16 +293,18 @@ class Note {
   // The settings now; `advance` moves on by one sample.
   LipState now() const {
     LipState s;
-    s.lipHz = h.lipHz * tension;
-    s.rest = h.rest;
-    s.mass = h.mass;
+    s.lipHz = h.lipHz * tension * lean.tension;
+    s.mass = h.mass * lean.mass;
     s.closing = h.closing;
     s.breath = h.breath;
+    // The breath holds them open by this much. The opening stays as it is.
+    const double open = (h.opening - h.rest) / (lean.mass * lean.tension * lean.tension);
+    s.rest = h.opening - open;
     if (time < swell) s.breath *= 0.5 - 0.5 * std::cos(kPi * time / swell);
     if (stopping >= 0) {
       const double g = blowing() ? 0.5 + 0.5 * std::cos(kPi * stopping / stopTime) : 0;
       s.breath *= g;
-      s.rest = h.opening * (kRelaxed + (1 - kRelaxed) * g) - (h.opening - h.rest) * g;
+      s.rest = h.opening * (kRelaxed + (1 - kRelaxed) * g) - open * g;
     }
     const double x = time - buzzCentre;
     if (std::abs(x) < buzzLength / 2 && stopping < 0)
@@ -310,12 +325,18 @@ class Note {
       move(h.opening, goal.opening);
       move(h.resonanceHz, goal.resonanceHz);
     }
+    if (leanLeft > 0) {
+      const double k = 1.0 / leanLeft--;
+      lean.tension += (leanTo.tension - lean.tension) * k;
+      lean.mass += (leanTo.mass - lean.mass) * k;
+    }
     tension = tensionAt(slow.next(random), quick.next(random));
   }
 
   static constexpr double kDefaultStop = 0.2;
 
  private:
+  static constexpr double kLighter = 2;                      // less lip in motion as it tightens
   static constexpr double kBuzzSharp = 1.0293022366434921;   // 50 cents above the resonance
   static constexpr double kRelaxed = 0.5;                    // the opening after the breath has stopped
   static constexpr double kPitchPerTension = 0.126;          // cents of pitch per cent of tension
@@ -354,6 +375,8 @@ class Note {
   double rate = 176400, dt = 1.0 / 176400, time = 0, stopping = -1, stopTime = kDefaultStop;
   double swell = 0.03, buzz = 0, buzzCentre = 0, buzzLength = 1, buzzHz = 100;
   double tension = 1, settling = 0, speed = 1, wander = 0, grain = 0, restless = 1, grainy = 1;
+  struct Lean { double tension = 1, mass = 1; } lean, leanTo;   // the embouchure's share
+  int leanLeft = 0;
 };
 
 }  // namespace horn

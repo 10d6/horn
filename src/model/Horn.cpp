@@ -46,21 +46,32 @@ void Horn::reset() {
   alive = false;
 }
 
+// The bore's tuning for a pitch wanted, less what the note would drift.
+static double inTune(int midi, double loudness, double wanted) {
+  return std::clamp(wanted * std::exp2(-driftFor(midi, loudness) / 1200), 1 / Horn::kMaxBend, Horn::kMaxBend);
+}
+
 void Horn::start(int midi, double howLoud, double tuning, const Style& style, std::uint32_t seed) {
+  const int key = std::clamp(midi, kLowestNote, kHighestNote);
+  tuning = inTune(key, howLoud, tuning);
+  start(key, holdFor(kBores[key - kLowestNote], howLoud, tuning), tuning, style, seed);
+  loudness = howLoud;
+}
+
+void Horn::start(int midi, const Hold& hold, double tuning, const Style& style, std::uint32_t seed) {
   fingering = std::clamp(midi, kLowestNote, kHighestNote) - kLowestNote;
   const Bore& bore = kBores[fingering];
-  loudness = howLoud;
-  ratio = std::clamp(tuning, 1 / kMaxBend, kMaxBend);
+  ratio = tuning;
   lips.setBore(bore, ratio);
   steepening.set(bore.steepening, filters->rate * filters->oversampling);
-  note.start(holdFor(bore, loudness, ratio), style, seed);
+  note.start(hold, style, seed);
   lips.rest(note.now());
   alive = true;
   quietFrames = 0;
 }
 
 void Horn::set(double howLoud, double tuning, int frames) {
-  tuning = std::clamp(tuning, 1 / kMaxBend, kMaxBend);
+  tuning = inTune(fingering + kLowestNote, howLoud, tuning);
   if (howLoud == loudness && tuning == ratio) return;
   const Bore& bore = kBores[fingering];
   if (tuning != ratio) lips.setBore(bore, tuning);

@@ -1,7 +1,6 @@
 // What the player does: how hard to blow, how far to open and how tight to hold
-// the lips for a note at a loudness, and how a note is started and stopped.
-// instrument-research: horn_low.py's settings() and start(), horn_lip3.py's
-// play() and note().
+// the lips for a note at a loudness (Range.h), and how a note is started and
+// stopped. The start and the settling follow instrument-research's horn_lip3.py.
 #pragma once
 
 #include <algorithm>
@@ -9,13 +8,13 @@
 #include <cstdint>
 
 #include "Lips.h"
+#include "Range.h"
 
 namespace horn {
 
 // A held note: the settings the lips play it with.
 struct Hold {
   double resonanceHz = 100;
-  bool low = false;    // played by the low-note rules
   double breath = 0, lipHz = 100, rest = 0, mass = 2, closing = 1e-4, opening = 0;
   // The start: breath swells over `swell` seconds, and a soft buzz of the lips
   // near the pitch comes and goes over `buzzPeriods` of theirs.
@@ -24,47 +23,41 @@ struct Hold {
 
 // loudness: 0 = pp, 1 = mf, 2 = ff, and anything between. ratio: the bore's tuning (Lips::setBore).
 inline Hold holdFor(const Bore& bore, double loudness, double ratio = 1) {
-  const double x = std::clamp(loudness, 0.0, 2.0);
-  const int i = x < 1 ? 0 : 1;
-  const double t = x - i;
-  const auto lin = [t](double a, double b) { return a + (b - a) * t; };
-  const auto geo = [t](double a, double b) { return a * std::pow(b / a, t); };
   const double f = bore.resonanceHz * ratio;
+  const double x = std::clamp(std::log2(f / kRangeFirstHz) / kRangeOctaves, 0.0, kRangePoints - 1.0);
+  const double y = std::clamp(loudness, 0.0, 2.0);
+  const int i = std::min(static_cast<int>(x), kRangePoints - 2), j = y < 1 ? 0 : 1;
+  // Between four of the table's settings: in pitch, then in loudness. On a log
+  // scale, but for the two that say when and how long.
+  const double p = x - i, q = y - j, weight[4] = {(1 - p) * (1 - q), p * (1 - q), (1 - p) * q, p * q};
+  const Setting* corner[4] = {&kRange[j][i], &kRange[j][i + 1], &kRange[j + 1][i], &kRange[j + 1][i + 1]};
+  const auto mix = [&](double Setting::* v) {
+    double sum = 0;
+    for (int k = 0; k < 4; ++k) sum += weight[k] * std::log(corner[k]->*v);
+    return std::exp(sum);
+  };
   Hold h;
   h.resonanceHz = f;
-  double untensioned;
-  h.low = bore.midi <= kLastLowNote;
-  if (h.low) {
-    const LowRule &a = kLow[i], &b = kLow[i + 1];
-    const double r = f / 131;
-    h.breath = geo(a.breath, b.breath) * std::pow(r, lin(a.breathPower, b.breathPower));
-    h.opening = geo(a.opening, b.opening) * std::pow(r, -lin(a.openingPower, b.openingPower));
-    h.mass = geo(a.mass, b.mass) * std::pow(r, -lin(a.massPower, b.massPower));
-    h.closing = geo(a.closing, b.closing) * std::pow(r, -lin(a.closingPower, b.closingPower));
-    h.lipHz = std::max((0.87 * f - 36) * std::exp2(lin(a.tensionCents, b.tensionCents) / 1200),
-                       f * lin(a.lowestTension, b.lowestTension));
-    untensioned = h.lipHz;
-    h.swell = 0.030;
-    h.buzz = 8 * std::pow(131 / f, 0.7);
-    h.buzzCentre = 1.4 * h.swell;
-    h.buzzPeriods = 7 * h.lipHz / f;
-  } else {
-    const HighRule &a = kHigh[i], &b = kHigh[i + 1];
-    const double r = f / 400;
-    h.breath = geo(a.breath, b.breath) * std::pow(r, lin(a.breathPower, b.breathPower)) * f;
-    h.opening = geo(a.opening, b.opening) * std::pow(r, -lin(a.openingPower, b.openingPower));
-    h.mass = 2;
-    h.closing = 8e-5 * 200 / f;
-    untensioned = 0.996 * f - 66.9;
-    h.lipHz = untensioned * std::exp2(lin(a.tensionCents, b.tensionCents) / 1200);
-    h.swell = 0.032;
-    h.buzz = 2;
-    h.buzzCentre = 1.2 * h.swell;
-    h.buzzPeriods = 8;
-  }
+  h.breath = mix(&Setting::breath);
+  h.opening = mix(&Setting::opening);
+  h.lipHz = f * mix(&Setting::tension);
+  h.mass = mix(&Setting::mass);
+  h.closing = mix(&Setting::closing);
+  h.swell = mix(&Setting::swell);
+  h.buzz = mix(&Setting::buzz);
+  h.buzzCentre = h.swell * mix(&Setting::buzzCentre);
+  h.buzzPeriods = mix(&Setting::buzzPeriods);
   // The player holds the opening under pressure: the rest position is whatever gives it.
-  h.rest = h.opening - h.breath / (h.mass * std::pow(2 * kPi * untensioned, 2));
+  h.rest = h.opening - h.breath / (h.mass * std::pow(2 * kPi * h.lipHz, 2));
   return h;
+}
+
+// How far off a note would be at this loudness, cents, if the player let it drift.
+inline double driftFor(int midi, double loudness) {
+  const double y = std::clamp(loudness, 0.0, 2.0) * 2;
+  const int j = std::min(static_cast<int>(y), 3);
+  const double* row = kDrift[midi - kLowestNote];
+  return row[j] + (row[j + 1] - row[j]) * (y - j);
 }
 
 // Small repeatable random numbers.
@@ -136,9 +129,8 @@ class Note {
     buzzCentre = hold.buzzCentre * slower;
     // High notes move less; the lowest wander more (KB §6.5, §6.8).
     const double f = hold.resonanceHz;
-    const bool low = hold.low;
-    high = low ? 1 : std::min(1.0, std::pow(400 / f, 1.5));
-    restless = low ? std::pow(std::max(1.0, 131 / f), 0.8) : high;
+    const double high = std::min(1.0, std::pow(400 / f, 1.5));
+    restless = high * std::pow(std::max(1.0, 131 / f), 0.8);
     settling = style.settling * high * std::clamp(1 + style.spread * random.normal(), 0.0, 1.6);
     speed = style.speed;
     slow.start(5, rate, random);
@@ -229,7 +221,7 @@ class Note {
   int left = 0;
   double rate = 176400, dt = 1.0 / 176400, time = 0, stopping = -1, stopTime = kDefaultStop;
   double swell = 0.03, buzz = 0, buzzCentre = 0, buzzHz = 100;
-  double tension = 1, settling = 0, speed = 1, wander = 0, grain = 0, high = 1, restless = 1;
+  double tension = 1, settling = 0, speed = 1, wander = 0, grain = 0, restless = 1;
 };
 
 }  // namespace horn

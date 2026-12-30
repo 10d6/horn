@@ -1,8 +1,14 @@
-// The C++ horn against the research model it was ported from (tests/reference/).
+// The C++ horn, first against the research model it was ported from, played with
+// the research's settings (research_rules.h, tests/reference/notes.csv, traces.csv):
 //
 //   lips     the oscillation, sample for sample, for six notes
-//   notes    all 129: pitch, level, harmonics, how fast they speak, how they stop
-//   rates    the same horn at 48 and 96 kHz
+//   notes    all 129: pitch, level, harmonics, how fast they speak, how they stop,
+//            at 44.1 kHz, and some at 48 and 96 kHz
+//
+// then as it plays now:
+//
+//   range    every note at five loudnesses: in tune, near the real horn's level and
+//            brightness (targets.csv), and no step from one note to the next
 //   blocks   the output doesn't depend on how it is asked for
 //   playing  attacks, loudness and pitch moved while a note sounds, chance, clean endings
 #include <algorithm>
@@ -17,6 +23,7 @@
 #include <vector>
 
 #include "../src/model/Horn.h"
+#include "research_rules.h"
 
 using horn::kPi;
 
@@ -60,7 +67,7 @@ static void lips(const std::string& reference) {
     l.setRate(176400);
     n.setRate(176400);
     l.setBore(bore);
-    n.start(horn::holdFor(bore, loudnessOf(loud)));
+    n.start(researchHold(bore, loudnessOf(loud)));
     l.rest(n.now());
     double error = 0, signal = 0;
     int at = 0;
@@ -83,10 +90,12 @@ struct Sound {
   double rate = 0;
 };
 
-static Sound play(const horn::Filters& f, int midi, double loudness, double seconds, double stopAt = 1e9, int blockSize = horn::Horn::kMaxFrames) {
+static Sound play(const horn::Filters& f, int midi, double loudness, double seconds, double stopAt = 1e9, int blockSize = horn::Horn::kMaxFrames,
+                  bool research = false) {
   static auto h = std::make_unique<horn::Horn>();
   h->prepare(f);
-  h->start(midi, loudness);
+  if (research) h->start(midi, researchHold(horn::kBores[midi - horn::kLowestNote], loudness));
+  else h->start(midi, loudness);
   Sound s;
   s.rate = f.rate;
   const int total = static_cast<int>(seconds * f.rate) + h->latency(), stop = stopAt < seconds ? static_cast<int>(stopAt * f.rate) : total;
@@ -132,7 +141,7 @@ static void compare(const horn::Filters& filters, const std::vector<std::vector<
     const int midi = std::stoi(row[0]);
     const char* loud = row[1].c_str();
     const double refHz = std::stod(row[2]), refLevel = std::stod(row[3]);
-    const Sound s = play(filters, midi, loudnessOf(row[1]), 1.25, 0.95);
+    const Sound s = play(filters, midi, loudnessOf(row[1]), 1.25, 0.95, horn::Horn::kMaxFrames, true);
     ++count;
     if (!std::all_of(s.x.begin(), s.x.end(), [](float x) { return std::isfinite(x); })) { fail("note %d %s: not finite", midi, loud); continue; }
 
@@ -191,6 +200,59 @@ static double centsOff(const Sound& s, double hz, double from) {
   const auto a = partial(s, at, from, 0.1), b = partial(s, at, from + gap, 0.1);
   const double steps = std::floor((from + gap) * s.rate) - std::floor(from * s.rate);
   return 1200 * std::log2(1 + std::arg(b * std::conj(a) * std::polar(1.0, -2 * kPi * at * steps / s.rate)) / (2 * kPi * gap * at));
+}
+
+// How late a note builds up: its average shortfall over the first 0.35 s from where it passes 5 %, seconds.
+static double lateness(const Sound& s, double hz) {
+  const double window = std::max(0.01, 1.5 / hz), steady = rms(s, 0.6, 0.85);
+  double on = -1, sum = 0;
+  for (double t = 0; t < 0.45; t += 0.002) {
+    const double e = rms(s, t, t + window) / steady;
+    if (on < 0 && e > 0.05) on = t;
+    if (on >= 0 && t < on + 0.35) sum += 0.002 * std::max(0.0, 1 - e);
+  }
+  return sum;
+}
+
+static void range(const horn::Filters& f, const std::string& reference) {
+  std::map<std::pair<int, int>, std::pair<double, double>> target;   // level dB, centroid Hz
+  for (const auto& r : readCsv(reference + "/targets.csv"))
+    if (r[0] != "midi") target[{std::stoi(r[0]), loudnessOf(r[1])}] = {std::stod(r[2]), std::stod(r[3])};
+  double offPitch = 0, offLevel = 0, offBright = 0, step = 0, jump = 0;
+  for (int half = 0; half <= 4; ++half) {
+    double lastLevel = 0, lastLate = 0;
+    for (int midi = horn::kLowestNote; midi <= horn::kHighestNote; ++midi) {
+      const double hz = 440 * std::exp2((midi - 69) / 12.0), loudness = half / 2.0;
+      const auto &a = target[{midi, half / 2}], &b = target[{midi, (half + 1) / 2}];
+      const double wantLevel = (a.first + b.first) / 2;
+      const Sound s = play(f, midi, loudness, 1);
+      const double level = 20 * std::log10(rms(s, 0.6, 0.95) / 2e-5) - wantLevel, cents = centsOff(s, hz, 0.8), late = lateness(s, hz);
+      offPitch = std::max(offPitch, std::abs(cents));
+      if (!(std::abs(cents) < 6)) fail("note %d at loudness %.1f is %.0f cents off", midi, loudness, cents);
+      if (half % 2 == 0) {   // the targets are for pp, mf and ff
+        double top = 0, sum = 0;
+        for (int k = 1; k <= 30 && k * hz < 5500; ++k) {
+          const double size = std::abs(partial(s, hz * k, 0.6, 0.35));
+          top += size * hz * k;
+          sum += size;
+        }
+        const double bright = top / sum / a.second;
+        offLevel = std::max(offLevel, std::abs(level));
+        offBright = std::max(offBright, std::abs(bright - 1));
+        if (!(std::abs(level) < 2.5)) fail("note %d %s is %+.1f dB from the real horn", midi, half == 0 ? "pp" : half == 2 ? "mf" : "ff", level);
+        if (!(std::abs(bright - 1) < 0.15)) fail("note %d %s has %.2f of the real horn's brightness", midi, half == 0 ? "pp" : half == 2 ? "mf" : "ff", bright);
+      }
+      if (midi > horn::kLowestNote) {
+        step = std::max(step, std::abs(level - lastLevel));
+        jump = std::max(jump, std::abs(std::log2(late / lastLate)));
+        if (!(std::abs(level - lastLevel) < 3.5)) fail("from note %d to %d at loudness %.1f the level steps by %.1f dB", midi - 1, midi, loudness, level - lastLevel);
+        if (!(std::abs(std::log2(late / lastLate)) < 1)) fail("from note %d to %d at loudness %.1f the attack goes from %.0f to %.0f ms", midi - 1, midi, loudness, lastLate * 1000, late * 1000);
+      }
+      lastLevel = level;
+      lastLate = late;
+    }
+  }
+  std::printf("range   worst: %.1f cents, %.1f dB and %.0f %% of brightness from the real horn; from note to note %.1f dB, attack times %.2f\n", offPitch, offLevel, offBright * 100, step, std::exp2(jump));
 }
 
 static void playing(const horn::Filters& f) {
@@ -269,6 +331,7 @@ int main(int argc, char** argv) {
   if (whole.x != pieces.x || whole.x != single.x) fail("the sound depends on the block size%s", "");
   else std::printf("blocks  the same in blocks of 32, 7 and 1\n");
 
+  range(*filters, reference);
   playing(*filters);
 
   for (double rate : {48000.0, 96000.0}) {

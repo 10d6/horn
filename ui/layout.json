@@ -6,6 +6,7 @@
       { "param": "dynamics.vel", "label": "Velocity", "info": "How much a harder key plays louder. Turn it down to 0 with a breath controller or a pedal." },
       { "param": "attack", "info": "From a breathed start to a hard-tongued one." },
       { "param": "attack.vel", "label": "Velocity", "info": "How much a harder key tongues harder." },
+      { "param": "slur", "info": "In Legato: how long the lips and valves take from one note to the next when you play it before letting go of the last." },
       { "param": "release", "info": "How long the breath takes to stop. A real player's notes end like about 0.2 to 0.3 s." }
     ] },
     { "title": "Player", "controls": [

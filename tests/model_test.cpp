@@ -10,6 +10,8 @@
 //   range    every note at five loudnesses: in tune, near the real horn's level and
 //            brightness (targets.csv), and no step from one note to the next
 //   blocks   the output doesn't depend on how it is asked for
+//   slurs    up and down by up to an octave: they arrive, without a hole or a bump
+//   ear      it can tell the wanted note from the harmonics beside it
 //   playing  attacks, loudness and pitch moved while a note sounds, chance, clean endings
 #include <algorithm>
 #include <cmath>
@@ -255,6 +257,60 @@ static void range(const horn::Filters& f, const std::string& reference) {
   std::printf("range   worst: %.1f cents, %.1f dB and %.0f %% of brightness from the real horn; from note to note %.1f dB, attack times %.2f\n", offPitch, offLevel, offBright * 100, step, std::exp2(jump));
 }
 
+static void slurs(const horn::Filters& f) {
+  auto h = std::make_unique<horn::Horn>();
+  int count = 0;
+  double off = 0, hole = 0, bump = 0;
+  for (int from = horn::kLowestNote; from <= horn::kHighestNote; from += 2)
+    for (int by : {-12, -7, -4, -2, -1, 1, 2, 4, 7, 12})
+      for (int loud = 0; loud < 3; ++loud) {
+        const int to = from + by;
+        if (to < horn::kLowestNote || to > horn::kHighestNote) continue;
+        h->prepare(f);
+        h->start(from, loud);
+        Sound s;
+        s.rate = f.rate;
+        const int slurAt = static_cast<int>(0.45 * f.rate) / horn::Horn::kMaxFrames;
+        float block[horn::Horn::kMaxFrames];
+        for (int i = 0; i * horn::Horn::kMaxFrames < 1.0 * f.rate; ++i) {
+          if (i == slurAt) h->slur(to, loud, 1, 0.02);
+          h->render(block, horn::Horn::kMaxFrames);
+          s.x.insert(s.x.end(), block, block + horn::Horn::kMaxFrames);
+        }
+        ++count;
+        const double hz = 440 * std::exp2((to - 69) / 12.0), cents = centsOff(s, hz, 0.86);
+        off = std::max(off, std::abs(cents));
+        if (!(std::abs(cents) < 30)) fail("slur %d to %d, %s: %.0f cents off", from, to, loud == 0 ? "pp" : loud == 1 ? "mf" : "ff", cents);
+        const double w = std::max(0.012, 1.5 * std::exp2((69 - std::min(from, to)) / 12.0) / 440), before = rms(s, 0.38, 0.44), after = rms(s, 0.85, 0.98);
+        double least = 1e9, most = 0;
+        for (double t = 0.45; t < 0.75; t += 0.004) { const double e = rms(s, t, t + w); least = std::min(least, e); most = std::max(most, e); }
+        const double dip = 20 * std::log10(least / std::min(before, after)), over = 20 * std::log10(most / std::max(before, after));
+        hole = std::min(hole, dip);
+        bump = std::max(bump, over);
+        if (dip < -24) fail("slur %d to %d, loudness %d: the sound drops by %.0f dB", from, to, loud, -dip);
+        if (over > 9) fail("slur %d to %d, loudness %d: a bump of %.0f dB", from, to, loud, over);
+      }
+  std::printf("slurs   %d, worst: %.0f cents off, %.0f dB hole, %.0f dB bump\n", count, off, hole, bump);
+}
+
+static void ear() {
+  // The note itself, a little out, must pass; the harmonic above or below must not.
+  for (double rate : {44100.0, 48000.0, 96000.0})
+    for (double hz : {62.0, 110.0, 220.0, 440.0, 698.0})
+      for (double off : {1.0, 1.012, 0.988, 5.0 / 6, 7.0 / 6, 3.0 / 4, 5.0 / 4}) {
+        horn::Ear e;
+        e.setRate(rate);
+        e.expect(hz, 0.05);
+        bool wrong = false;
+        for (int i = 0; i < rate / 2; ++i) {
+          const double t = 2 * kPi * hz * off * i / rate;
+          wrong |= e.wrong(static_cast<float>(std::sin(t) + 0.5 * std::sin(2 * t) + 0.2 * std::sin(3 * t)));
+        }
+        const bool should = std::abs(off - 1) > 0.05;
+        if (wrong != should) fail("the ear %s %.0f Hz when %.0f Hz is wanted", wrong ? "rejects" : "accepts", hz * off, hz);
+      }
+}
+
 static void playing(const horn::Filters& f) {
   auto h = std::make_unique<horn::Horn>();
   const auto render = [&](int midi, const horn::Style& style, std::uint32_t seed, double seconds, double stopAt, auto&& eachBlock) {
@@ -332,6 +388,8 @@ int main(int argc, char** argv) {
   else std::printf("blocks  the same in blocks of 32, 7 and 1\n");
 
   range(*filters, reference);
+  slurs(*filters);
+  ear();
   playing(*filters);
 
   for (double rate : {48000.0, 96000.0}) {

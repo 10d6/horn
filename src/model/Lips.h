@@ -34,26 +34,34 @@ class Lips {
 
   void setRate(double rate) { dt = 1 / rate; }
 
-  // `ratio` tunes it: the whole tube shorter (above 1) or longer, by a little.
-  // It can change while the bore rings.
-  void setBore(const Bore& b, double ratio = 1) {
-    count = b.modeCount;
-    perFlow = 0;
-    for (int i = 0; i < count; ++i) {
-      const auto& m = b.modes[i];
-      const double r = std::exp(m.sRe * ratio * dt);
-      turnRe[i] = r * std::cos(m.sIm * ratio * dt);
-      turnIm[i] = r * std::sin(m.sIm * ratio * dt);
-      inRe[i] = m.cRe * ratio * dt;
-      inIm[i] = m.cIm * ratio * dt;
-      perFlow += 2 * inRe[i];
-    }
+  // The bore under the lips. `ratio` tunes it: the whole tube shorter (above 1)
+  // or longer, by a little. It can change while the bore rings.
+  void setBore(const Bore& b, double ratio = 1) { tubes[now].set(b, ratio, dt); }
+
+  // Valves: the air goes over to another tube in `samples`, while the lips move
+  // on. Both are driven meanwhile, and the lips feel some of each.
+  void changeBore(const Bore& b, double ratio, int samples) {
+    int next = 0;
+    for (int i = 0; i < kTubes; ++i)
+      if (i != now && (next == now || tubes[i].weight < tubes[next].weight)) next = i;
+    for (auto& t : tubes) t.from = t.weight;
+    now = next;
+    if (tubes[now].weight <= 0) tubes[now].clear();
+    tubes[now].set(b, ratio, dt);
+    changing = length = std::max(samples, 1);
   }
+  // How much of the sound each tube has; they add up to 1.
+  static constexpr int kTubes = 3;
+  double share(int tube) const { return tubes[tube].weight; }
+  int current() const { return now; }
 
   // Still air, and the lips where they rest before the breath comes.
   void rest(const LipState& s) {
-    std::fill(re, re + kMaxModes, 0.0);
-    std::fill(im, im + kMaxModes, 0.0);
+    for (int i = 0; i < kTubes; ++i) {
+      tubes[i].clear();
+      tubes[i].weight = i == now ? 1 : 0;
+    }
+    changing = 0;
     speed = pressure = flow = 0;
     // Bisect: the net spring force only falls as h rises.
     const double w2 = square(2 * kPi * s.lipHz);
@@ -76,13 +84,18 @@ class Lips {
     speed = (speed + dt * force) / (1 + dt * damping);
     opening += dt * speed;
 
+    if (changing > 0) {
+      --changing;
+      const double x = 1 - static_cast<double>(changing) / length, k = x * x * (3 - 2 * x);
+      for (int i = 0; i < kTubes; ++i) tubes[i].weight = tubes[i].from * (1 - k) + (i == now ? k : 0);
+    }
+
     // The bore rings on, giving the pressure before this sample's flow.
-    double ringing = 0;
-    for (int i = 0; i < count; ++i) {
-      const double r = turnRe[i] * re[i] - turnIm[i] * im[i];
-      im[i] = turnIm[i] * re[i] + turnRe[i] * im[i];
-      re[i] = r;
-      ringing += 2 * r;
+    double ringing = 0, perFlow = 0;
+    for (auto& t : tubes) {
+      if (t.weight <= 0) continue;
+      ringing += t.weight * t.ring();
+      perFlow += t.weight * t.perFlow;
     }
 
     // Bernoulli flow through the gap, solved together with the pressure it makes.
@@ -91,10 +104,8 @@ class Lips {
     const double g = perFlow * area;
     const double root = (std::sqrt(g * g + 4 * std::abs(drop)) - g) / 2;
     flow = std::copysign(area * root, drop);
-    for (int i = 0; i < count; ++i) {
-      re[i] += inRe[i] * flow;
-      im[i] += inIm[i] * flow;
-    }
+    for (auto& t : tubes)
+      if (t.weight > 0) t.blow(flow);
     pressure = ringing + perFlow * flow;
   }
 
@@ -114,10 +125,53 @@ class Lips {
     return y > 40 ? h : y < -40 ? 0 : closing * std::log1p(std::exp(y));
   }
 
-  double dt = 1.0 / 176400, perFlow = 0, speed = 0;
-  int count = 0;
-  double turnRe[kMaxModes] = {}, turnIm[kMaxModes] = {}, inRe[kMaxModes] = {}, inIm[kMaxModes] = {};
-  double re[kMaxModes] = {}, im[kMaxModes] = {};
+  // A bore as its resonances, each ringing by itself.
+  struct Tube {
+    void set(const Bore& b, double ratio, double dt) {
+      count = b.modeCount;
+      perFlow = 0;
+      for (int i = 0; i < count; ++i) {
+        const auto& m = b.modes[i];
+        const double r = std::exp(m.sRe * ratio * dt);
+        turnRe[i] = r * std::cos(m.sIm * ratio * dt);
+        turnIm[i] = r * std::sin(m.sIm * ratio * dt);
+        inRe[i] = m.cRe * ratio * dt;
+        inIm[i] = m.cIm * ratio * dt;
+        perFlow += 2 * inRe[i];
+      }
+    }
+    void clear() {
+      std::fill(re, re + kMaxModes, 0.0);
+      std::fill(im, im + kMaxModes, 0.0);
+    }
+    // One sample on, without new flow; returns the pressure at the lips.
+    double ring() {
+      double sum = 0;
+      for (int i = 0; i < count; ++i) {
+        const double r = turnRe[i] * re[i] - turnIm[i] * im[i];
+        im[i] = turnIm[i] * re[i] + turnRe[i] * im[i];
+        re[i] = r;
+        sum += 2 * r;
+      }
+      return sum;
+    }
+    void blow(double flow) {
+      for (int i = 0; i < count; ++i) {
+        re[i] += inRe[i] * flow;
+        im[i] += inIm[i] * flow;
+      }
+    }
+
+    double weight = 0, from = 0;
+    double perFlow = 0;   // the pressure a unit of flow makes at once
+    int count = 0;
+    double turnRe[kMaxModes] = {}, turnIm[kMaxModes] = {}, inRe[kMaxModes] = {}, inIm[kMaxModes] = {};
+    double re[kMaxModes] = {}, im[kMaxModes] = {};
+  };
+
+  double dt = 1.0 / 176400, speed = 0;
+  Tube tubes[kTubes];
+  int now = 0, changing = 0, length = 1;
 };
 
 }  // namespace horn

@@ -10,8 +10,8 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | **1. Identity, tables, references** (done) | `synth.json`; every fingering's bore, slide and lip settings as C++ tables; what the research model plays, as numbers | The tables regenerate identically; CI passes |
 | **2. The horn in C++** (done) | Lips, bore, steepening, bell and tone correction in `src/model/`, without synthkit | All 129 notes sound and match `tests/reference/` within limits set there |
 | **3. First playable horn** (done) | Separate notes, B1–F5, with releases. Velocity sets the attack; breath (CC 2), expression (CC 11) or a knob sets the loudness. Settling, wander and grain as controls. The release's burst of noise (below) | It plays in the preview; every note stops. *Listening* |
-| **4. One set of rules across C4** (this one) | `Range.h` replaces `kLow` and `kHigh`. Gentler loud starts at E♭3–B3; steadier pitch on low notes | No audible step in a chromatic scale at any loudness. *Listening* |
-| **5. Slurs and legato** | Crossfade bores while the lips keep moving: lip slurs, valve slurs, changes of side. Low leaps first | Every slur up to an octave lands, at every loudness. *Listening* |
+| **4. One set of rules across C4** (done) | `Range.h` replaces `kLow` and `kHigh`. Gentler loud starts at E♭3–B3; steadier pitch on low notes | No audible step in a chromatic scale at any loudness. *Listening* |
+| **5. Slurs and legato** (this one) | Crossfade bores while the lips keep moving: lip slurs, valve slurs, changes of side. Low leaps first | Every slur up to an octave lands, at every loudness. *Listening* |
 | **6. Bend, vibrato, glide, tunings** | Bore and lips move together: PR 3 has it for scales, A4 and ±2 semitones of bend. Wide bends, glide between fingerings, a vibrato worth having | Notes stay in tune and don't jump to a neighbouring harmonic |
 | **7. Hand-stopping** | A continuous hand, open to stopped, on the smaller hand of KB §6.6 | The stopped note sits about a semitone up and sounds stopped. The least certain PR: the model won't give the metallic edge by itself |
 | **8. Room and placement** | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room | |
@@ -36,6 +36,7 @@ to instrument-research.
 | Round | The owner heard | What was measured | Change |
 |---|---|---|---|
 | PR 3 | "Most of it sounds great!" A big change in the attack from B3 to C4; perhaps a quirk of the samples? | Not the samples: the real horn takes 27 ms on B3 and 22 ms on C4 to reach half its level (ff). The model took 7 and 52, because two separately fitted sets of settings met there. Level jumped too: 9 dB at mf, 20 dB at pp | PR 4: one set |
+| PR 4 | Approved, no comments on the sound | | |
 
 ## Known before starting
 
@@ -128,3 +129,24 @@ numbers only, not by ear.
   between its harmonics. B1 at ff does get rough 2 semitones down. For PR 6.
 - The research's settings live on in `tests/research_rules.h`, to keep holding the engine to
   `tests/reference/notes.csv`.
+
+## Learned in PR 5
+
+- **Every slur up to an octave lands,** 2,628 of them (pp, mf, ff), at 20 and 40 ms; so did every leap
+  of 13 to 24 semitones. `tools/slurs.py` tries them all.
+- **The tube and the lips' settings alone aren't enough.** Moving only those, 12 % missed
+  (most of them up, at ff) and the rest left a hole of 17 to 19 dB for 150 ms. The lips have to keep
+  vibrating towards the new note: a buzz at its pitch just as the change is done. Arrival is now 50 ms
+  and the hole 7.5 dB (medians).
+- **How strong the buzz is matters.** Too weak misses; too strong flares like an accent. Low and
+  loud notes need more, high soft ones less (`slur` in `tools/range.json`). At 0.7 of the strength
+  first tried, the highs rise 1.4 to 2.2 dB at a slur (median) instead of 4 to 5. Leaps into the lowest notes at pp keep
+  the full strength, and flare more.
+- **Slower is not smoother.** Past 40 ms the lips linger between the notes and the hole deepens
+  (11 dB at 60 ms), so the control stops there.
+- **Notes can slip after they have arrived,** to the harmonic below or to two at once: 5 or so in 750
+  random lines. The player now listens (`Ear`) and buzzes towards the note again. In 2,000 lines it did
+  so in 13, and none ended on a wrong note. It never fired on 644 of 645 tongued notes.
+- **No recording of a slurred horn has been compared.** The size of the hole and the flare are judged
+  against tongued notes only. *Sources to obtain* in instrument-research lists slurs.
+- **Glide** still slides from the old fingering's pitch and stops at 4 semitones: PR 6.

@@ -1,0 +1,11 @@
+{
+  "patch": "init",
+  "length": 1.5,
+  "events": [
+    { "t": 0, "on": 34, "vel": 100 },
+    { "t": 0.4, "off": 34 },
+    { "t": 0.6, "on": 78, "vel": 100 },
+    { "t": 1, "off": 78 }
+  ],
+  "expect": { "silentAfter": 0 }
+}

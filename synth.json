@@ -6,14 +6,17 @@
   "pluginCode": "Horn",
   "vendorCode": "Tend",
   "patchVersion": 1,
+  "defaultZone": { "key": [35, 77] },
   "features": {
-    "voices": 16,
-    "voiceModes": ["poly", "mono", "legato"],
-    "standardEnvelopes": 1,
+    "voices": 8,
+    "voiceModes": ["legato", "mono", "poly"],
+    "standardEnvelopes": 0,
+    "ampEnv": false,
     "standardLfos": 1,
     "modSlots": 4,
     "tempoInPatch": true,
     "multi": true,
+    "sustainPedal": false,
     "counter": false,
     "echo": false
   }

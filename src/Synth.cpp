@@ -1,54 +1,48 @@
-// French Horn. Start here: everything a synth can do is in synthkit/API.md.
-// This starter is one oscillator into a filter, with the kit's amp envelope,
-// LFO, mod matrix and voice modes.
+// French Horn: the synthkit side. The horn itself is in src/model/.
+//
+// Until the model is wired in (docs/PLAN.md, PR 3) this plays a plain
+// placeholder tone, so that the page, the plugins and CI have something to run.
 #include <synthkit/synth.h>
+
+#include "model/Tables.h"
 
 using namespace sk;
 
 struct FrenchHorn;
 
-struct FrenchHornVoice : Voice {
-  explicit FrenchHornVoice(FrenchHorn& s) : synth(s) {}
+// One player with one horn. There is no kit envelope: in the finished synth the
+// lips and the breath shape the note.
+struct Player : Voice {
+  explicit Player(FrenchHorn& s) : synth(s) {}
 
   void prepare(const PrepareInfo& info) override {
     osc.prepare(static_cast<float>(info.sampleRate));
-    filter.prepare(static_cast<float>(info.sampleRate));
+    osc.setWave(dsp::Osc::Wave::Triangle);
+    level.prepare(static_cast<float>(info.sampleRate), 15);
   }
-  void start(const NoteOn& n, const StartInfo& s) override;
-  void render(VoiceContext& ctx, Buffer& out) override;
+  void start(const NoteOn& n, const StartInfo& s) override {
+    // From B1 to F5, like the model; other keys are silent.
+    const bool inRange = n.note >= horn::kLowestNote && n.note <= horn::kHighestNote;
+    if (!s.sounding) { osc.reset(0); level.reset(0); }
+    if (!s.legato) loudness = 0.05f + 0.25f * n.vel;
+    level.setTarget(inRange ? loudness : 0.f);
+  }
+  void release() override { level.setTarget(0); }
+  void render(VoiceContext& ctx, Buffer& out) override {
+    osc.setFreq(static_cast<float>(ctx.pitchHz()));
+    for (int i = 0; i < out.frames; ++i) out.add(i, osc.next() * level.next());
+  }
+  bool active() const override { return level.target() > 0 || level.value() > 1e-5f; }
 
   FrenchHorn& synth;
   dsp::Osc osc;
-  dsp::Svf filter;
+  dsp::Smoother level;
+  float loudness = 0;
 };
 
 struct FrenchHorn : Synth {
-  Param wave, cutoff, reso;
-
-  void defineParams(ParamBuilder& b) override {
-    wave = b.add("osc.wave").name("Wave").choices({"Saw", "Square", "Triangle", "Sine"}).group("Oscillator");
-    cutoff = b.add("filter.cutoff").name("Cutoff").range(20, 20000).log().def(3000).unit("Hz").modulatable().group("Filter")
-              .cc(74);   // a keyboard's brightness knob moves it (API.md §3)
-    reso = b.add("filter.reso").name("Resonance").range(0, 1).def(0.2).modulatable().group("Filter");
-  }
-
-  std::unique_ptr<Voice> makeVoice() override { return std::make_unique<FrenchHornVoice>(*this); }
+  void defineParams(ParamBuilder&) override {}
+  std::unique_ptr<Voice> makeVoice() override { return std::make_unique<Player>(*this); }
 };
-
-void FrenchHornVoice::start(const NoteOn&, const StartInfo& s) {
-  if (!s.sounding) {  // a fresh voice: start clean (a sounding one would click)
-    osc.reset(0);
-    filter.reset();
-  }
-}
-
-void FrenchHornVoice::render(VoiceContext& ctx, Buffer& out) {
-  static constexpr dsp::Osc::Wave waves[] = {dsp::Osc::Wave::Saw, dsp::Osc::Wave::Square, dsp::Osc::Wave::Triangle,
-                                             dsp::Osc::Wave::Sine};
-  osc.setWave(waves[ctx.choice(synth.wave)]);
-  osc.setFreq(static_cast<float>(ctx.pitchHz()));
-  filter.set(ctx.get(synth.cutoff), ctx.get(synth.reso));
-  for (int i = 0; i < out.frames; ++i) out.add(i, 0.3f * filter.process(osc.next()));
-}
 
 SK_SYNTH(FrenchHorn)

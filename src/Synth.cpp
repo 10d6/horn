@@ -33,13 +33,16 @@ struct Player : Voice {
   std::array<Instrument, 3> instruments;
   int playing = -1;             // which one has the note
   bool held = false, waiting = false, slurred = false;
-  int note = 60;                // the fingering: the nearest semitone to the key's pitch
+  double pitch = 60;            // what the horn was last asked for, semitones from A = 440
   float velocity = 0;
+  horn::Vibrato vibrato;        // goes on through a slur; a tongued note begins it again
+  float touched = 0;            // the aftertouch, smoothed
   float sampleRate = 48000;
 };
 
 struct FrenchHorn : Synth {
   Param dynamics, velLoudness, attack, velAttack, slur, release;
+  Param vibDepth, vibTouch, vibRate, vibDelay;
   Param settling, speed, spread, wander, grain;
 
   void defineParams(ParamBuilder& b) override {
@@ -50,6 +53,10 @@ struct FrenchHorn : Synth {
     velAttack = b.add("attack.vel").name("Velocity to Attack").range(0, 100).def(50).unit("%").group("Playing");
     slur = b.add("slur").name("Slur").range(0.01, 0.06).def(0.02).unit("s").group("Playing");
     release = b.add("release").name("Release").range(0.06, 0.8).log().def(0.2).unit("s").group("Playing");
+    vibDepth = b.add("vib.depth").name("Vibrato Depth").range(0, 60).def(0).unit("ct").modulatable().group("Vibrato");
+    vibTouch = b.add("vib.touch").name("Aftertouch to Vibrato").range(0, 60).def(20).unit("ct").group("Vibrato");
+    vibRate = b.add("vib.rate").name("Vibrato Rate").range(3, 8).def(5.2).unit("Hz").modulatable().group("Vibrato");
+    vibDelay = b.add("vib.delay").name("Vibrato Delay").range(0, 2).def(0.3).unit("s").group("Vibrato");
     settling = b.add("settle.amount").name("Settling").range(0, 150).def(50).unit("%").group("Player");
     speed = b.add("settle.speed").name("Settling Speed").range(0.25, 4).log().def(1).unit("x").group("Player");
     spread = b.add("settle.spread").name("Settling Variation").range(0, 100).def(25).unit("%").group("Player");
@@ -77,7 +84,6 @@ void Player::prepare(const PrepareInfo& info) {
 
 // The note begins in render(), where the parameters can be read.
 void Player::start(const NoteOn& n, const StartInfo& s) {
-  note = static_cast<int>(std::lround(s.pitch));
   velocity = n.vel;
   slurred = s.legato;
   held = waiting = true;
@@ -94,16 +100,23 @@ void Player::render(VoiceContext& ctx, Buffer& out) {
   // Velocity bends the dynamics knob's travel, so its ends stay pp and ff.
   const float touch = velocity - 0.63f;   // 80 of 127 changes nothing
   const float knob = ctx.get(synth.dynamics) / 100, bend = 9 * touch * ctx.get(synth.velLoudness) / 100;
-  const double loudness = 2 * std::pow(std::max(knob, 0.f), std::exp2(-bend));
+  touched += (ctx.aftertouch() - touched) * (1 - std::exp(-out.frames / (0.05f * sampleRate)));
+  vibrato.advance(out.frames, sampleRate, ctx.get(synth.vibDepth) + touched * ctx.get(synth.vibTouch), ctx.get(synth.vibRate), ctx.get(synth.vibDelay));
+  const double loudness = vibrato.loudness() + 2 * std::pow(std::max(knob, 0.f), std::exp2(-bend));
 
-  // Scales, A4, bend, vibrato: the tube a little shorter or longer than the fingering's.
-  const double ratio = ctx.pitchHz() / (440 * std::exp2((note - 69) / 12.0));
+  // Scales, A4, bend, glide and modulation, all in one. Then the vibrato, which moves only what sounds.
+  const double last = pitch;
+  pitch = 69 + 12 * std::log2(ctx.pitchHz() / 440);
+  const double sounding = pitch + vibrato.semitones();
+  const bool inRange = pitch > horn::kLowestNote - 0.5 && pitch < horn::kHighestNote + 0.5;
 
-  const bool inRange = note >= horn::kLowestNote && note <= horn::kHighestNote;
-  if (waiting && slurred && inRange && playing >= 0 && instruments[static_cast<std::size_t>(playing)].horn.blowing()) {
+  if (waiting && slurred && playing >= 0 && instruments[static_cast<std::size_t>(playing)].horn.blowing() &&
+      (inRange || std::abs(pitch - last) < 0.5)) {
     waiting = false;
     auto& now = instruments[static_cast<std::size_t>(playing)].horn;
-    now.slur(note, loudness, ratio, ctx.get(synth.slur));
+    // With Glide the pitch hasn't jumped: the horn slides there by itself.
+    if (std::abs(pitch - last) < 0.5) now.set(loudness, sounding, out.frames);
+    else now.slur(sounding, loudness, ctx.get(synth.slur));
     now.setUnsteadiness(ctx.get(synth.wander), ctx.get(synth.grain));
   } else if (waiting) {
     waiting = false;
@@ -128,14 +141,16 @@ void Player::render(VoiceContext& ctx, Buffer& out) {
       style.spread = ctx.get(synth.spread) / 100;
       style.wander = ctx.get(synth.wander);
       style.grain = ctx.get(synth.grain);
+      const auto seed = static_cast<std::uint32_t>(rng().uniform() * 2147483648.0);
+      vibrato.start(sampleRate, seed + 1);
       now.horn.reset();
-      now.horn.start(note, loudness, ratio, style, static_cast<std::uint32_t>(rng().uniform() * 2147483648.0));
+      now.horn.start(pitch, loudness, style, seed);
       now.gain = kOutputPerPascal;
       now.fade = 0;
     }
   } else if (playing >= 0) {
     auto& now = instruments[static_cast<std::size_t>(playing)].horn;
-    now.set(loudness, ratio, out.frames);
+    now.set(loudness, sounding, out.frames);
     now.setUnsteadiness(ctx.get(synth.wander), ctx.get(synth.grain));
   }
   if (!held && playing >= 0) instruments[static_cast<std::size_t>(playing)].horn.stop(ctx.get(synth.release));

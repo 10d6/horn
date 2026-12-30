@@ -35,21 +35,37 @@ class Lips {
   void setRate(double rate) { dt = 1 / rate; }
 
   // The bore under the lips. `ratio` tunes it: the whole tube shorter (above 1)
-  // or longer, by a little. It can change while the bore rings.
+  // or longer. It can change while the bore rings.
   void setBore(const Bore& b, double ratio = 1) { tubes[now].set(b, ratio, dt); }
+  void tune(int tube, const Bore& b, double ratio) { tubes[tube].set(b, ratio, dt); }
 
   // Valves: the air goes over to another tube in `samples`, while the lips move
   // on. Both are driven meanwhile, and the lips feel some of each.
   void changeBore(const Bore& b, double ratio, int samples) {
-    int next = 0;
-    for (int i = 0; i < kTubes; ++i)
-      if (i != now && (next == now || tubes[i].weight < tubes[next].weight)) next = i;
+    const int next = spare();
+    if (tubes[next].weight <= 0) tubes[next].clear();
+    tubes[next].set(b, ratio, dt);
+    goOver(next, samples);
+  }
+
+  // The same without a seam, for another tube at the same pitch: first it is
+  // blown along unheard, until it rings as the current one does. Returns which it is.
+  int ready(const Bore& b, double ratio) {
+    const int next = spare();
+    tubes[next].clear();
+    tubes[next].weight = 0;
+    tubes[next].set(b, ratio, dt);
+    readied = next;
+    return next;
+  }
+  void goOver(int next, int samples) {
     for (auto& t : tubes) t.from = t.weight;
     now = next;
-    if (tubes[now].weight <= 0) tubes[now].clear();
-    tubes[now].set(b, ratio, dt);
+    readied = -1;
     changing = length = std::max(samples, 1);
   }
+  bool settled() const { return changing == 0 && readied < 0; }
+
   // How much of the sound each tube has; they add up to 1.
   static constexpr int kTubes = 3;
   double share(int tube) const { return tubes[tube].weight; }
@@ -62,6 +78,7 @@ class Lips {
       tubes[i].weight = i == now ? 1 : 0;
     }
     changing = 0;
+    readied = -1;
     speed = pressure = flow = 0;
     // Bisect: the net spring force only falls as h rises.
     const double w2 = square(2 * kPi * s.lipHz);
@@ -92,8 +109,12 @@ class Lips {
 
     // The bore rings on, giving the pressure before this sample's flow.
     double ringing = 0, perFlow = 0;
-    for (auto& t : tubes) {
-      if (t.weight <= 0) continue;
+    for (int i = 0; i < kTubes; ++i) {
+      auto& t = tubes[i];
+      if (t.weight <= 0) {
+        if (i == readied) t.ring();
+        continue;
+      }
       ringing += t.weight * t.ring();
       perFlow += t.weight * t.perFlow;
     }
@@ -104,8 +125,8 @@ class Lips {
     const double g = perFlow * area;
     const double root = (std::sqrt(g * g + 4 * std::abs(drop)) - g) / 2;
     flow = std::copysign(area * root, drop);
-    for (auto& t : tubes)
-      if (t.weight > 0) t.blow(flow);
+    for (int i = 0; i < kTubes; ++i)
+      if (tubes[i].weight > 0 || i == readied) tubes[i].blow(flow);
     pressure = ringing + perFlow * flow;
   }
 
@@ -170,8 +191,16 @@ class Lips {
   };
 
   double dt = 1.0 / 176400, speed = 0;
+  // The tube heard least, but not the current one.
+  int spare() const {
+    int next = now == 0 ? 1 : 0;
+    for (int i = 0; i < kTubes; ++i)
+      if (i != now && tubes[i].weight < tubes[next].weight) next = i;
+    return next;
+  }
+
   Tube tubes[kTubes];
-  int now = 0, changing = 0, length = 1;
+  int now = 0, readied = -1, changing = 0, length = 1;
 };
 
 }  // namespace horn

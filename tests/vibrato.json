@@ -1,0 +1,32 @@
+{
+ "patch": "init",
+ "params": {
+  "vib.depth": 25
+ },
+ "length": 4.4,
+ "events": [
+  {
+   "t": 0,
+   "on": 65,
+   "vel": 90
+  },
+  {
+   "t": 2.0,
+   "on": 67,
+   "vel": 90
+  },
+  {
+   "t": 2.05,
+   "off": 65
+  },
+  {
+   "t": 3.5,
+   "off": 67
+  }
+ ],
+ "expect": {
+  "soundBy": 0.1,
+  "silentAfter": 4.2,
+  "peakBelow": -3
+ }
+}

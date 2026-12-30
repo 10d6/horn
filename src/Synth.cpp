@@ -49,7 +49,7 @@ struct Player : Voice {
 };
 
 struct FrenchHorn : Synth {
-  Param dynamics, velLoudness, attack, velAttack, slur, release;
+  Param dynamics, velLoudness, attack, velAttack, slur, release, hand;
   Param vibDepth, vibTouch, vibRate, vibDelay;
   Param settling, speed, spread, wander, grain;
 
@@ -61,6 +61,7 @@ struct FrenchHorn : Synth {
     velAttack = b.add("attack.vel").name("Velocity to Attack").range(0, 100).def(50).unit("%").group("Playing");
     slur = b.add("slur").name("Slur").range(0.01, 0.06).def(0.02).unit("s").group("Playing");
     release = b.add("release").name("Release").range(0.06, 0.8).log().def(0.2).unit("s").group("Playing");
+    hand = b.add("hand").name("Hand").range(0, 100).def(0).unit("%").smoothing(30).modulatable().group("Playing").cc(4);   // foot controller
     vibDepth = b.add("vib.depth").name("Vibrato Depth").range(0, 40).def(0).unit("ct").modulatable().group("Vibrato");
     vibTouch = b.add("vib.touch").name("Aftertouch to Vibrato").range(0, 40).def(20).unit("ct").group("Vibrato");
     vibRate = b.add("vib.rate").name("Vibrato Rate").range(3, 8).def(5.2).unit("Hz").modulatable().group("Vibrato");
@@ -114,6 +115,8 @@ void Player::render(VoiceContext& ctx, Buffer& out) {
                   playing < 0 ? 0 : instruments[static_cast<std::size_t>(playing)].horn.pullReach());
   const double loudness = 2 * std::pow(std::max(knob, 0.f), std::exp2(-bend));
 
+  const double hand = ctx.get(synth.hand) / 100;
+
   // Scales, A4, bend, glide and modulation, all in one.
   const double last = pitch, seconds = out.frames / sampleRate;
   pitch = 69 + 12 * std::log2(ctx.pitchHz() / 440);
@@ -144,6 +147,7 @@ void Player::render(VoiceContext& ctx, Buffer& out) {
       (inRange || gliding)) {
     waiting = false;
     auto& now = instruments[static_cast<std::size_t>(playing)].horn;
+    now.setHand(hand);
     if (gliding && !step) now.set(loudness, sounding, out.frames);
     else now.slur(sounding, loudness, ctx.get(synth.slur));
     now.setUnsteadiness(ctx.get(synth.wander), ctx.get(synth.grain));
@@ -173,12 +177,14 @@ void Player::render(VoiceContext& ctx, Buffer& out) {
       const auto seed = static_cast<std::uint32_t>(rng().uniform() * 2147483648.0);
       vibrato.start(sampleRate, seed + 1);
       now.horn.reset();
+      now.horn.setHand(hand);
       now.horn.start(sounding, loudness, style, seed);
       now.gain = kOutputPerPascal;
       now.fade = 0;
     }
   } else if (playing >= 0) {
     auto& now = instruments[static_cast<std::size_t>(playing)].horn;
+    now.setHand(hand);
     if (step) now.slur(sounding, loudness, ctx.get(synth.slur));
     else now.set(loudness, sounding, out.frames);
     now.pull(vibrato.cents(), out.frames);

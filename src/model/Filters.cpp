@@ -17,16 +17,21 @@ double fadeOut(double hz, double from, double to) { return std::clamp((to - hz) 
 // time zero `before` taps in, faded at both ends over the taps given.
 Filter design(const std::vector<Complex>& spectrum, int before, int after, int fadeBefore, int fadeAfter) {
   const int bins = static_cast<int>(spectrum.size()) - 1, n = before + after + 1;
+  int top = bins;   // nothing above this
+  while (top > 0 && spectrum[static_cast<std::size_t>(top)] == Complex(0)) --top;
   Filter f;
   f.taps.resize(static_cast<std::size_t>(n));
   for (int i = 0; i < n; ++i) {
     const int t = i - before;
-    const Complex turn = std::polar(1.0, kPi * t / bins);
-    Complex e = 1;
-    double sum = 0.5 * spectrum[0].real();
-    for (int k = 1; k <= bins; ++k) {
-      e *= turn;
-      sum += (k == bins ? 0.5 : 1.0) * (spectrum[static_cast<std::size_t>(k)] * e).real();
+    // Written out: this is most of the time it takes the synth to start.
+    const double turnRe = std::cos(kPi * t / bins), turnIm = std::sin(kPi * t / bins);
+    double re = 1, im = 0, sum = 0.5 * spectrum[0].real();
+    for (int k = 1; k <= top; ++k) {
+      const double r = re * turnRe - im * turnIm;
+      im = re * turnIm + im * turnRe;
+      re = r;
+      const Complex& x = spectrum[static_cast<std::size_t>(k)];
+      sum += (k == bins ? 0.5 : 1.0) * (x.real() * re - x.imag() * im);
     }
     double window = 1;
     if (t < fadeBefore - before) window = 0.5 + 0.5 * std::cos(kPi * (fadeBefore - before - t) / (fadeBefore + 1.0));
@@ -63,33 +68,42 @@ Complex mouthpiece(const Response* r, double hz) {
   return {r[i].re + (r[i + 1].re - r[i].re) * t, r[i].im + (r[i + 1].im - r[i].im) * t};
 }
 
-Complex bellAt(const Response* r, double hz) {
-  if (hz <= kBellHz[0]) return Complex(r[0].re, r[0].im) * (hz / kBellHz[0]);
-  if (hz >= kBellHz[kBellPoints - 1]) return {r[kBellPoints - 1].re, r[kBellPoints - 1].im};
+template <int Points>
+Complex bellAt(const Response (&r)[Points], const double (&at)[Points], double hz) {
+  if (hz <= at[0]) return Complex(r[0].re, r[0].im) * (hz / at[0]);
+  if (hz >= at[Points - 1]) return {r[Points - 1].re, r[Points - 1].im};
   int i = 0;
-  while (kBellHz[i + 1] < hz) ++i;
-  const double t = (hz - kBellHz[i]) / (kBellHz[i + 1] - kBellHz[i]);
+  while (at[i + 1] < hz) ++i;
+  const double t = (hz - at[i]) / (at[i + 1] - at[i]);
   return {r[i].re + (r[i + 1].re - r[i].re) * t, r[i].im + (r[i + 1].im - r[i].im) * t};
 }
 
-double toneDb(double hz) {
-  constexpr int n = static_cast<int>(sizeof(kTone) / sizeof(kTone[0]));
-  if (hz <= kTone[0].hz) return kTone[0].db;
+// What the hand does that the bore model leaves out. By judgement: no recording has been measured.
+// Half-stopped: flesh swallows the highs, which the model lets straight past.
+constexpr TonePoint kHalfTone[] = {{700, 5}, {1500, -3}, {3000, -11}, {6000, -18}};
+// Stopped: louder all over. How much gets out goes by the size of the gaps, which nobody has measured.
+constexpr TonePoint kStoppedTone[] = {{1000, 9}};
+constexpr TonePoint kNoTone[] = {{1000, 0}};
+
+template <int n>
+double decibels(const TonePoint (&curve)[n], double hz) {
+  if (hz <= curve[0].hz) return curve[0].db;
   for (int i = 1; i < n; ++i)
-    if (hz < kTone[i].hz)
-      return kTone[i - 1].db + (kTone[i].db - kTone[i - 1].db) * std::log(hz / kTone[i - 1].hz) / std::log(kTone[i].hz / kTone[i - 1].hz);
-  return kTone[n - 1].db;
+    if (hz < curve[i].hz)
+      return curve[i - 1].db + (curve[i].db - curve[i - 1].db) * std::log(hz / curve[i - 1].hz) / std::log(curve[i].hz / curve[i - 1].hz);
+  return curve[n - 1].db;
 }
 
 // The tone correction with the least delay that goes with its levels (minimum phase, by its cepstrum).
-std::vector<Complex> tone(double rate, int bins) {
+template <int n>
+std::vector<Complex> tone(double rate, int bins, const TonePoint (&hand)[n]) {
   std::vector<double> level(static_cast<std::size_t>(bins) + 1);
-  for (int k = 0; k <= bins; ++k) level[static_cast<std::size_t>(k)] = toneDb(k * rate / 2 / bins) * std::log(10.0) / 20;
+  for (int k = 0; k <= bins; ++k) level[static_cast<std::size_t>(k)] = (decibels(kTone, k * rate / 2 / bins) + decibels(hand, k * rate / 2 / bins)) * std::log(10.0) / 20;
   std::vector<double> phase(level.size(), 0.0);
   const int length = std::min(bins, 512);
-  for (int n = 1; n < length; ++n) {
-    double c = 0.5 * (level[0] + (n % 2 ? -1 : 1) * level[static_cast<std::size_t>(bins)]);
-    const Complex turn = std::polar(1.0, kPi * n / bins);
+  for (int q = 1; q < length; ++q) {
+    double c = 0.5 * (level[0] + (q % 2 ? -1 : 1) * level[static_cast<std::size_t>(bins)]);
+    const Complex turn = std::polar(1.0, kPi * q / bins);
     Complex e = 1;
     for (int k = 1; k < bins; ++k) { e *= turn; c += level[static_cast<std::size_t>(k)] * e.real(); }
     c *= 2.0 / bins;   // doubled: the cepstrum's other half is folded over
@@ -174,15 +188,20 @@ void Filters::prepare(double sampleRate) {
 
   // The bell and the tone correction.
   const int bins = std::max(1024, static_cast<int>(rate / 44));
-  const auto voice = tone(rate, bins);
   std::vector<Complex> s(static_cast<std::size_t>(bins) + 1);
   const int before = taps(0.7e-3, rate), after = taps(6e-3, rate);
-  for (int b = 0; b <= kHighestNote - kLowestNote; ++b) {
+  const auto wayOut = [&](const auto& response, const auto& hz, const std::vector<Complex>& voice) {
     for (int k = 0; k <= bins; ++k) {
-      const double hz = k * rate / 2 / bins;
-      s[static_cast<std::size_t>(k)] = bellAt(kBell[b], hz) * voice[static_cast<std::size_t>(k)] * fadeOut(hz, 12000, 16000);
+      const double f = k * rate / 2 / bins;
+      s[static_cast<std::size_t>(k)] = bellAt(response, hz, f) * voice[static_cast<std::size_t>(k)] * fadeOut(f, 12000, 16000);
     }
-    bell[b] = design(s, before, after, before, after * 3 / 10);
+    return design(s, before, after, before, after * 3 / 10);
+  };
+  const auto open = tone(rate, bins, kNoTone), half = tone(rate, bins, kHalfTone), stopped = tone(rate, bins, kStoppedTone);
+  for (int b = 0; b < kNotes; ++b) {
+    bell[b] = wayOut(kBell[b], kBellHz, open);
+    halfBell[b] = wayOut(kHalfBell[b], kHandBellHz, half);
+    stoppedBell[b] = wayOut(kStoppedBell[b], kHandBellHz, stopped);
   }
 }
 

@@ -14,6 +14,8 @@
 //   bends    slides of up to an octave, through changes of fingering: in tune, unbroken
 //   glides   from key to key through the natural notes between: in tune at the end, unbroken
 //   vibrato  made by the lips: as deep as asked, and the loudness swings little
+//   hand     half-stopped and stopped: in tune, darker or brighter as they should be; closing and
+//            opening the bell while a note sounds, and slurs between, without a flare
 //   steady   soft notes hold their level with settling, wander and grain at their defaults
 //   ear      it can tell the wanted note from the harmonics beside it
 //   playing  attacks, loudness and pitch moved while a note sounds, chance, clean endings
@@ -428,6 +430,81 @@ static void vibratos(const horn::Filters& f) {
   std::printf("vibrato 20 cents asked: %.0f to %.0f, level %.1f dB at most\n", least, most, loudest);
 }
 
+static void hands(const horn::Filters& f) {
+  auto h = std::make_unique<horn::Horn>();
+  float block[horn::Horn::kMaxFrames];
+  const auto run = [&](Sound& s, double loud, double pitch, double until) {
+    while (static_cast<double>(s.x.size()) < until * f.rate) {
+      h->set(loud, pitch, horn::Horn::kMaxFrames);
+      h->render(block, horn::Horn::kMaxFrames);
+      s.x.insert(s.x.end(), block, block + horn::Horn::kMaxFrames);
+    }
+  };
+  // How much of the energy lies between two frequencies, dB.
+  const auto share = [&](const Sound& s, double hz, double lo, double hi) {
+    double in = 0, all = 0;
+    const int a = static_cast<int>(0.6 * f.rate), n = static_cast<int>(std::lround(0.3 * hz) / hz * f.rate);
+    for (int k = 1; k * hz < 12000; ++k) {
+      std::complex<double> sum = 0;
+      for (int i = 0; i < n; ++i) sum += static_cast<double>(s.x[static_cast<std::size_t>(a + i)]) * (1 - std::cos(2 * horn::kPi * i / n)) * std::polar(1.0, -2 * horn::kPi * k * hz * i / f.rate);
+      all += std::norm(sum);
+      if (k * hz >= lo && k * hz < hi) in += std::norm(sum);
+    }
+    return 10 * std::log10(in / all + 1e-12);
+  };
+  double off = 0, flare = 0, hole = 0;
+  int count = 0;
+  for (int midi = horn::kLowestNote; midi <= horn::kHighestNote; ++midi)
+    for (int loud = 0; loud < 3; ++loud) {
+      const double hz = 440 * std::exp2((midi - 69) / 12.0);
+      Sound s[3];
+      for (int k = 0; k < 3; ++k) {
+        h->prepare(f);
+        h->setHand(k == 0 ? 0 : k == 1 ? 0.6 : 1);
+        h->start(midi, loud);
+        s[k].rate = f.rate;
+        run(s[k], loud, midi, 1);
+        const double cents = centsOff(s[k], hz, 0.86);
+        off = std::max(off, std::abs(cents));
+        if (!(std::abs(cents) < 12)) fail("hand %d on %d at loudness %d: %.0f cents off", k, midi, loud, cents);
+      }
+      if (midi < 53) continue;
+      // Measured on a stopped horn (Meyer, in Ebihara & Yoshikawa 2013): a peak around 3 kHz.
+      if (loud == 2 && share(s[2], hz, 2600, 3600) < share(s[2], hz, 2000, 2600) - 1.5) fail("stopped %d: no peak at 3 kHz%s", midi, "");
+      if (loud > 0 && share(s[2], hz, 2600, 6000) < share(s[0], hz, 2600, 6000) + 6) fail("stopped %d at loudness %d: not brighter than open", midi, loud);
+      // (Fainter than -40 dB isn't heard.)
+      if (share(s[1], hz, 2600, 6000) > std::max(share(s[0], hz, 2600, 6000) + 3, -40.0)) fail("half-stopped %d at loudness %d: brighter than open", midi, loud);
+    }
+  for (int midi = 41; midi <= horn::kHighestNote; midi += 3)
+    for (int loud = 0; loud < 3; ++loud)
+      for (int by : {0, -5, 2})
+        for (int way = 0; way < 2; ++way) {   // to stopped, to open
+          const int to = midi + by;
+          if (to < 41 || to > horn::kHighestNote || to > 75) continue;
+          h->prepare(f);
+          h->setHand(way);
+          h->start(midi, loud);
+          Sound s;
+          s.rate = f.rate;
+          run(s, loud, midi, 0.5);
+          h->setHand(1 - way);
+          if (by) h->slur(to, loud, 0.02);
+          run(s, loud, to, 1.4);
+          ++count;
+          const double cents = centsOff(s, 440 * std::exp2((to - 69) / 12.0), 1.25);
+          if (!(std::abs(cents) < 30)) fail("hand to %d on %d by %d: %.0f cents off", 1 - way, midi, by, cents);
+          const double w = std::max(0.015, 2.5 * std::exp2((69 - std::min(midi, to)) / 12.0) / 440), before = rms(s, 0.38, 0.48), after = rms(s, 1.2, 1.38);
+          double least = 1e9, most = 0;
+          for (double t = 0.49; t < 1; t += 0.005) { const double e = rms(s, t, t + w); least = std::min(least, e); most = std::max(most, e); }
+          const double dip = 20 * std::log10(least / std::min(before, after)), up = 20 * std::log10(most / std::max(before, after));
+          hole = std::min(hole, dip);
+          flare = std::max(flare, up);
+          if (dip < -24) fail("hand to %d on %d by %d: the sound drops by %.0f dB", 1 - way, midi, by, -dip);
+          if (up > 11) fail("hand to %d on %d by %d: a flare of %.0f dB", 1 - way, midi, by, up);
+        }
+  std::printf("hand    worst: %.0f cents off; %d moves: %.0f dB hole, %.0f dB flare\n", off, count, hole, flare);
+}
+
 // A soft note can be had by holding the lips at the very edge of sounding, but then
 // the player's own unsteadiness makes it come and go.
 static void steady(const horn::Filters& f) {
@@ -558,6 +635,7 @@ int main(int argc, char** argv) {
   bends(*filters);
   glides(*filters);
   vibratos(*filters);
+  hands(*filters);
   steady(*filters);
   ear();
   playing(*filters);

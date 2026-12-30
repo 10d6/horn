@@ -1,0 +1,36 @@
+{
+ "patch": "init",
+ "params": {},
+ "length": 4.0,
+ "events": [
+  {
+   "t": 0,
+   "on": 65,
+   "vel": 80
+  },
+  {
+   "t": 0.8,
+   "cc": 4,
+   "value": 76
+  },
+  {
+   "t": 1.6,
+   "cc": 4,
+   "value": 127
+  },
+  {
+   "t": 2.4,
+   "cc": 4,
+   "value": 0
+  },
+  {
+   "t": 3.2,
+   "off": 65
+  }
+ ],
+ "expect": {
+  "soundBy": 0.12,
+  "silentAfter": 3.8,
+  "peakBelow": -3
+ }
+}

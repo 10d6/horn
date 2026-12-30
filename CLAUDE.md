@@ -26,6 +26,8 @@ to achieve, and what is already known. Update it in every PR.
   10d6/instrument-research (private, so CI can't run it):
   `pip install numba scipy`, then `python3 tools/tables.py ../instrument-research`
   (about 5 minutes); `--check` compares instead of writing.
+- `src/model/Hand.h` (the bores with the hand further in) is generated the same way, by
+  `tools/hand.py` (about 7 minutes). Then run `tools/fit_range.py x write`.
 - The physics, the listening log and what was tried and dropped are in that
   repo: start with `docs/brass/french_horn_model.md`.
 - This repo is public. Don't add recordings: the Iowa samples have no formal

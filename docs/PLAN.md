@@ -14,8 +14,8 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | **5. Slurs and legato** (done) | Crossfade bores while the lips keep moving: lip slurs, valve slurs, changes of side. Low leaps first | Every slur up to an octave lands, at every loudness. *Listening* |
 | **6. Soft high notes** (done) | Added after listening to PR 5: pp goes on being soft above C4 | About 15 dB from pp to ff up to D5, and soft notes hold steady |
 | **7. Bend, vibrato, glide, tunings** (done) | Bore and lips move together: PR 3 has it for scales, A4 and ±2 semitones of bend. Wide bends, glide between fingerings, a vibrato worth having | Notes stay in tune and don't jump to a neighbouring harmonic |
-| **8. The lips' vibrato and glissando** (this one) | Added after listening to PR 7: vibrato made by the embouchure, and Glide by way of the natural notes instead of a slide | It sounds like a horn player, not a trombone. *Listening* |
-| **9. Hand-stopping** | A continuous hand, open to stopped, on the smaller hand of KB §6.6 | The stopped note sits about a semitone up and sounds stopped. The least certain PR: the model won't give the metallic edge by itself |
+| **8. The lips' vibrato and glissando** (done) | Added after listening to PR 7: vibrato made by the embouchure, and Glide by way of the natural notes instead of a slide | It sounds like a horn player, not a trombone. *Listening* |
+| **9. Hand-stopping** (this one) | A continuous hand, open to half-stopped to stopped, on the smaller hand of KB §6.6 | A stopped note is in tune, sounds stopped and has the metallic edge. *Listening* |
 | **10. Room and placement** | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room | |
 | **11. Page, presets, section** | Final layout; solo and section presets; articulation keyswitches. In Poly each voice is another player, slightly different | |
 | **12. Performance and v0.1.0** | Worst case in the browser; the voice limit; SIMD or not; Ableton Live 11 | Tagged release |
@@ -42,6 +42,7 @@ to instrument-research.
 | PR 5 | "The slurs sound good!" Around F♯4 softer notes don't sound as soft, which makes it a little hard to play; perhaps inherent in the horn? | It is in the recordings: that player's pp rises from 68 dB at C4 to 78 at F♯4 and 84 at C5, while ff rises only 6 dB. From pp to ff is 19 dB at C4 and 9 at C5. The model followed | PR 6: high pp made softer than recorded |
 | PR 6 | "That works" | | |
 | PR 7 | Vibrato "sounds close", but the technique is with the embouchure. Slides sound like a horn, but one associates them with a trombone | The vibrato was the tube's length and a little loudness, with the lips following. The slide stretched one tube: a trombone's way | PR 8: both made by the lips |
+| PR 8 | "Sounds good!" | | |
 
 ## Known before starting
 
@@ -202,3 +203,22 @@ numbers only, not by ear.
 - **Every glide between two notes up to two octaves apart arrives** in tune, 13,176 of them (pp, mf, ff; 0.1, 0.3 and 1 s),
   with at worst a 22 dB hole at a step, as in slurs. Random playing left no note sounding (160 passages).
 - **The pitch wheel still stretches the tube,** as PR 7 has it. A real player bends a note this far only by hand or half-valve.
+
+## Learned in PR 9
+
+- **The bore model stops right.** With the hand where Ebihara & Yoshikawa put it (JASA 133:3094, 2013: 15 cm in, a 6 mm hole), the F side's
+  stopped resonances are 98, 144, 187, 234, 279, 327, 374 and 420 Hz; they give 95, 141, 185, 231, 277, 322, 366 and 411. Nothing was fitted.
+  Stopped notes come out 1.1 to 1.3 semitones up on the F side from the 4th harmonic on, 1.4 to 1.8 on the B♭ side: why players stop on the F side.
+- **The metallic edge comes by itself, if the player blows hard enough.** This plan expected it not to. With the open horn's settings a stopped note
+  is dull. With twice the breath and lips twice as far apart, the mouthpiece pressure at ff climbs by 34 to 39 MPa/s (medians, middle and high notes; they measured
+  about 40), the wave steepens into a shock on the way, and the harmonics run to 16 kHz.
+- **One round hole whistles at 7 kHz.** Ten uneven 2 mm gaps, as between fingers, leave the resonances alone, don't whistle, and give a peak near
+  3 kHz with a dip near 2: both are in Meyer's measured stopped F4.
+- **What is judgement:** how loud a stopped note is (the gaps' total size, +9 dB), and how much a half-stopping hand swallows
+  the highs (`kHalfTone`; the bore model lets them straight past). No recording was found: neither Iowa nor VSCO has stopped notes.
+- **Every stopped note has its own fingering** (`tools/hand.py`), so the key you play is the pitch you hear. The horn goes over to it as the hand passes 75 %.
+- **B1 to E2 don't stop.** Up to C♯2 they don't sound, and D2 and E2 aren't reliable. The hand goes only halfway there.
+- **Half-stopped, F♯3 to B3 fell off their resonance at ff.** Easing off made it worse; lips 100 cents tighter cured it.
+- **Opening the bell flares,** by 8 dB (median), up to 17, unless the player eases off first. Now 1 dB. Slurs from stopped to open can still flare by up to 11 dB.
+- **Of 3,492 slurs, glides and bends with the hand in, 8 missed,** mostly to or from F5. `tests/model_test.cpp` has a smaller set.
+- **Start-up** would have tripled with the filters for two more hands (49 to 146 ms); writing out the filter design's arithmetic brought it to 77.

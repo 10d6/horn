@@ -29,6 +29,9 @@ panel. The lips make it, as a player's do.
 through its natural notes on the way. The pitch wheel bends smoothly instead, as far
 as *Bend* says.
 
+**Hand:** turn up *Hand* to close the bell: half-stopped at 60 %, stopped from 75 %.
+The notes keep their pitch. A foot controller (CC 4) moves it while you play.
+
 **Loudness** follows the Dynamics knob while a note sounds: the mod wheel (CC 1),
 a breath controller (CC 2) or an expression pedal (CC 11) moves it. Velocity adds
 to it, and sets how hard the note is tongued. With a breath controller, turn

@@ -63,6 +63,20 @@ inline double driftFor(int midi, double loudness) {
   return row[j] + (row[j + 1] - row[j]) * (y - j);
 }
 
+// The same with the hand further in: 0 halfway to half-stopped, 1 half-stopped, 2 stopped.
+inline double handDriftFor(int place, int midi, double loudness) {
+  const double y = 2 * std::clamp(loudness, 0.0, 2.0);
+  const int j = std::min(static_cast<int>(y), 3);
+  const double* row = kHandDrift[place][midi - kLowestNote];
+  return row[j] + (row[j + 1] - row[j]) * (y - j);
+}
+
+// Stopped notes are blown this much harder than open ones, and the lips held as much
+// further apart. At ff the wave in the mouthpiece then climbs by 35 to 40 MPa/s, as
+// measured on a stopped horn (Ebihara & Yoshikawa 2013: about 40).
+inline constexpr double kStoppedBlow = 2;
+inline constexpr double kHalfTighter = 100;   // cents of the lips' frequency, at ff
+
 // How far off it would be with its tube stretched to another pitch, `semitones` away: cents.
 inline double pullFor(int midi, double semitones) {
   const double y = (std::clamp(semitones, -4.0, 4.0) + 4) / 2;
@@ -256,11 +270,12 @@ class Note {
   // To another note, without the tongue. The lips keep vibrating towards it: a
   // buzz at the new pitch, just as the change is done. Without it most slurs
   // leave a hole in the sound, and many stick on another harmonic.
-  void slurTo(const Hold& hold, int samples) {
+  // `firmer`: that much more of it.
+  void slurTo(const Hold& hold, int samples, double firmer = 1) {
     left = 0;
     moveTo(hold, samples);
     const double seconds = samples * dt, slower = std::clamp(std::sqrt(seconds / 0.02), 1.0, 1.8);
-    aim(hold, hold.slurBuzz * slower, time + seconds + 0.005, 1.2 * hold.buzzPeriods);
+    aim(hold, hold.slurBuzz * slower * firmer, time + seconds + 0.005, 1.2 * hold.buzzPeriods);
     settleFor(hold.resonanceHz);
     quick.setSpeed(hold.resonanceHz, rate);
   }

@@ -90,6 +90,11 @@ class Horn {
   void setEmbouchure(double cents, int frames) { note.setEmbouchure(cents, frames * filters->oversampling); }
   void pull(double cents, int frames);
   double pullReach() const;
+  // The right hand, 0 to 1: from its usual place, closing to half-stopped at kHalfStopped, and past
+  // kStops the bell is stopped, with the fingering changed for it. The note keeps its pitch. Taken up
+  // by the next start(), slur() or set().
+  void setHand(double closed) { hand = std::clamp(closed, 0.0, 1.0); }
+  static constexpr double kHalfStopped = 0.6, kStops = 0.75;
   void setUnsteadiness(double wanderCents, double grainCents) { note.setUnsteadiness(wanderCents, grainCents); }
   void stop(double seconds = Note::kDefaultStop) { note.stop(seconds); }
   bool blowing() const { return note.blowing(); }
@@ -105,6 +110,14 @@ class Horn {
   int latency() const;
 
  private:
+  void begin(const Hold& hold, const Style& style, std::uint32_t seed);
+  double leanNow() const;
+  double half() const { return std::min(hand / kHalfStopped, 1.0); }
+  bool stops(int midi) const;
+  void take(int tube, int midi);
+  void shape(int tube);
+  const Bore& bore(int tube) const;
+  Hold holdOn(int tube) const;
   double ratioOf(int tube) const;
   void hear(double after);
   void listen(float x);
@@ -116,13 +129,19 @@ class Horn {
   int fingerings[Lips::kTubes] = {};
   double ratios[Lips::kTubes] = {1, 1, 1};
   bool follows[Lips::kTubes] = {true};
+  // Its hand: stopped, or somewhere from open (0) to half-stopped (1), and then the bore in between.
+  bool stopped[Lips::kTubes] = {};
+  double halves[Lips::kTubes] = {};
+  Bore between[Lips::kTubes] = {};
+  double hand = 0;
   double loudness = 0, pitch = 60;
   double heardPitch = 60;         // where the ear last began to listen
   double drift = 0;               // semitones a second, lately
   int next = -1, untilNext = 0;   // the tube being readied, and frames until it takes over
+  bool easing = false;            // off, before the hand opens a stopped bell
   bool alive = false;
   int quietFrames = 0;
-  float shares[Lips::kTubes] = {1};
+  float shares[Lips::kTubes] = {1}, halfShares[Lips::kTubes] = {};
   Lips lips;
   Note note;
   Ear ear;

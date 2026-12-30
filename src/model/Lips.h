@@ -39,10 +39,18 @@ class Lips {
   void setBore(const Bore& b, double ratio = 1) { tubes[now].set(b, ratio, dt); }
   void tune(int tube, const Bore& b, double ratio) { tubes[tube].set(b, ratio, dt); }
 
+  // The tube that changeBore() or ready() will take next: the one heard least, but not the current one.
+  int spareTube() const {
+    int next = now == 0 ? 1 : 0;
+    for (int i = 0; i < kTubes; ++i)
+      if (i != now && tubes[i].weight < tubes[next].weight) next = i;
+    return next;
+  }
+
   // Valves: the air goes over to another tube in `samples`, while the lips move
   // on. Both are driven meanwhile, and the lips feel some of each.
   void changeBore(const Bore& b, double ratio, int samples) {
-    const int next = spare();
+    const int next = spareTube();
     if (tubes[next].weight <= 0) tubes[next].clear();
     tubes[next].set(b, ratio, dt);
     goOver(next, samples);
@@ -51,14 +59,16 @@ class Lips {
   // The same without a seam, for another tube at the same pitch: first it is
   // blown along unheard, until it rings as the current one does. Returns which it is.
   int ready(const Bore& b, double ratio) {
-    const int next = spare();
+    const int next = spareTube();
     tubes[next].clear();
     tubes[next].weight = 0;
     tubes[next].set(b, ratio, dt);
     readied = next;
     return next;
   }
-  void goOver(int next, int samples) {
+  // `ease`: what it has rung up to so far, times this, for lips that are about to blow it more or less.
+  void goOver(int next, int samples, double ease = 1) {
+    if (ease != 1) tubes[next].scale(ease);
     for (auto& t : tubes) t.from = t.weight;
     now = next;
     readied = -1;
@@ -165,6 +175,9 @@ class Lips {
       std::fill(re, re + kMaxModes, 0.0);
       std::fill(im, im + kMaxModes, 0.0);
     }
+    void scale(double by) {
+      for (int i = 0; i < count; ++i) { re[i] *= by; im[i] *= by; }
+    }
     // One sample on, without new flow; returns the pressure at the lips.
     double ring() {
       double sum = 0;
@@ -191,13 +204,6 @@ class Lips {
   };
 
   double dt = 1.0 / 176400, speed = 0;
-  // The tube heard least, but not the current one.
-  int spare() const {
-    int next = now == 0 ? 1 : 0;
-    for (int i = 0; i < kTubes; ++i)
-      if (i != now && tubes[i].weight < tubes[next].weight) next = i;
-    return next;
-  }
 
   Tube tubes[kTubes];
   int now = 0, readied = -1, changing = 0, length = 1;

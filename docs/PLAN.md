@@ -8,11 +8,11 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | PR | What | Done when |
 |---|---|---|
 | **1. Identity, tables, references** (done) | `synth.json`; every fingering's bore, slide and lip settings as C++ tables; what the research model plays, as numbers | The tables regenerate identically; CI passes |
-| **2. The horn in C++** (this one) | Lips, bore, steepening, bell and tone correction in `src/model/`, without synthkit | All 129 notes sound and match `tests/reference/` within limits set there |
-| **3. First playable horn** | Separate notes, B1–F5, with releases. Velocity sets the attack; breath (CC 2), expression (CC 11) or a knob sets the loudness. Settling, wander and grain as controls. The release's burst of noise (below) | It plays in the preview; every note stops. *Listening* |
+| **2. The horn in C++** (done) | Lips, bore, steepening, bell and tone correction in `src/model/`, without synthkit | All 129 notes sound and match `tests/reference/` within limits set there |
+| **3. First playable horn** (this one) | Separate notes, B1–F5, with releases. Velocity sets the attack; breath (CC 2), expression (CC 11) or a knob sets the loudness. Settling, wander and grain as controls. The release's burst of noise (below) | It plays in the preview; every note stops. *Listening* |
 | **4. One set of rules across C4** | Replaces `kLow` and `kHigh`. Gentler loud starts at E♭3–B3; steadier pitch on low notes | No audible step in a chromatic scale at any loudness. *Listening* |
 | **5. Slurs and legato** | Crossfade bores while the lips keep moving: lip slurs, valve slurs, changes of side. Low leaps first | Every slur up to an octave lands, at every loudness. *Listening* |
-| **6. Bend, vibrato, glide, tunings** | Bore and lips move together | Notes stay in tune and don't jump to a neighbouring harmonic |
+| **6. Bend, vibrato, glide, tunings** | Bore and lips move together: PR 3 has it for scales, A4 and ±2 semitones of bend. Wide bends, glide between fingerings, a vibrato worth having | Notes stay in tune and don't jump to a neighbouring harmonic |
 | **7. Hand-stopping** | A continuous hand, open to stopped, on the smaller hand of KB §6.6 | The stopped note sits about a semitone up and sounds stopped. The least certain PR: the model won't give the metallic edge by itself |
 | **8. Room and placement** | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room | |
 | **9. Page, presets, section** | Final layout; solo and section presets; articulation keyswitches. In Poly each voice is another player, slightly different | |
@@ -77,4 +77,27 @@ numbers only, not by ear.
   tongue's buzz carries the level to about 70 %, where it pauses, so a trace of
   difference moves the figure by 6–14 periods. Compare the whole build-up.
 - **Notes end with a short burst of noise up to 6 kHz,** in both models. The
-  research never looked at releases. For PR 3.
+  research never looked at releases. Fixed in PR 3.
+
+## Learned in PR 3
+
+- **How the real horn's notes end** (96 Iowa notes): from −3 to −20 dB in 52–91 ms
+  (medians by range and loudness), then 15 dB more in about 25 ms. The highs never
+  rise by more than about 2 dB on the way.
+- **The burst came from lips left pressed together** when the breath stopped: they
+  snapped shut on a ringing tube, and soft notes' highs jumped by 27 dB. Now the
+  lips relax with the breath and narrow to half. A release of 0.2 s fades
+  in about 50 ms, 0.3 s in about 70 ms. Below 0.1 s the burst comes back on soft notes.
+- **Expression doesn't break notes.** From breathed to hard-tongued attacks, and moving
+  between pp, mf and ff while sounding, all 43 notes hold their pitch.
+- **Tuning by scaling the whole bore,** lips and all, keeps every note tried in tune
+  over ±2 semitones when set at the start. At ±4, two low-harmonic notes (C♯4,
+  D♯4) drop to another resonance. Bending down 2 semitones *while sounding*,
+  three low notes measured an octave or more low: unknown yet whether that is real or the
+  measurement (a gliding low pitch over 80 ms). For PR 6.
+- **Settling and grain** match the research: +5 cents at 200 ms with the full
+  settling, about 2–4 cents of grain with the default, varying by chance from note to note.
+- **Filters are shared by the whole process.** Each part of a multi used to build its
+  own, which made the first note take 535 ms in the browser; now 160 ms.
+- **Browser speed** (Chromium, one cloud core): one player 11× real time, eight at ff
+  2.2×. Eight at ff also push the limiter by 2 dB. For PR 10.

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 #include "Lips.h"
 
@@ -14,24 +15,26 @@ namespace horn {
 // A held note: the settings the lips play it with.
 struct Hold {
   double resonanceHz = 100;
+  bool low = false;    // played by the low-note rules
   double breath = 0, lipHz = 100, rest = 0, mass = 2, closing = 1e-4, opening = 0;
   // The start: breath swells over `swell` seconds, and a soft buzz of the lips
   // near the pitch comes and goes over `buzzPeriods` of theirs.
   double swell = 0.03, buzz = 0, buzzCentre = 0, buzzPeriods = 8;
 };
 
-// loudness: 0 = pp, 1 = mf, 2 = ff, and anything between.
-inline Hold holdFor(const Bore& bore, double loudness) {
+// loudness: 0 = pp, 1 = mf, 2 = ff, and anything between. ratio: the bore's tuning (Lips::setBore).
+inline Hold holdFor(const Bore& bore, double loudness, double ratio = 1) {
   const double x = std::clamp(loudness, 0.0, 2.0);
   const int i = x < 1 ? 0 : 1;
   const double t = x - i;
   const auto lin = [t](double a, double b) { return a + (b - a) * t; };
   const auto geo = [t](double a, double b) { return a * std::pow(b / a, t); };
-  const double f = bore.resonanceHz;
+  const double f = bore.resonanceHz * ratio;
   Hold h;
   h.resonanceHz = f;
   double untensioned;
-  if (bore.midi <= kLastLowNote) {
+  h.low = bore.midi <= kLastLowNote;
+  if (h.low) {
     const LowRule &a = kLow[i], &b = kLow[i + 1];
     const double r = f / 131;
     h.breath = geo(a.breath, b.breath) * std::pow(r, lin(a.breathPower, b.breathPower));
@@ -64,18 +67,101 @@ inline Hold holdFor(const Bore& bore, double loudness) {
   return h;
 }
 
+// Small repeatable random numbers.
+class Random {
+ public:
+  void seed(std::uint32_t s) { state = s * 747796405u + 2891336453u; }
+  double uniform() {   // 0 to 1
+    state = state * 747796405u + 2891336453u;
+    const std::uint32_t w = ((state >> ((state >> 28) + 4)) ^ state) * 277803737u;
+    return ((w >> 22) ^ w) * (1.0 / 4294967296.0);
+  }
+  double normal() { return std::sqrt(-2 * std::log(1 - uniform())) * std::cos(2 * kPi * uniform()); }
+
+ private:
+  std::uint32_t state = 1;
+};
+
+// Random values of size 1 (rms) at each step, joined smoothly.
+class Drift {
+ public:
+  void start(double hz, double rate, Random& r) {
+    step = hz / rate;
+    at = 0;
+    from = r.normal();
+    to = r.normal();
+  }
+  double next(Random& r) {
+    const double v = from + (to - from) * at * at * (3 - 2 * at);
+    at += step;
+    if (at >= 1) {
+      at -= 1;
+      from = to;
+      to = r.normal();
+    }
+    return v;
+  }
+
+ private:
+  double step = 0, at = 0, from = 0, to = 0;
+};
+
+// How a note is begun and how steadily it is held. The defaults here are a
+// machine's: no settling, wander or grain, and the research's start.
+struct Style {
+  double attack = 0.5;    // 0 breathed, 0.5 as the research starts notes, 1 hard
+  double settling = 0;    // the slide into pitch: 1 as measured on the Iowa horn, 0 none
+  double speed = 1;       // of the settling; 2 = in half the time
+  double spread = 0;      // how much the settling differs from note to note
+  double wander = 0;      // slow unsteadiness of pitch, about cents rms
+  double grain = 0;       // difference between one cycle and the next, cents rms
+};
+
 // One note in time: the lips' settings at every sample.
 class Note {
  public:
-  void setRate(double rate) { dt = 1 / rate; }
+  void setRate(double r) { rate = r; dt = 1 / r; }
 
-  void start(const Hold& hold) {
-    h = hold;
+  void start(const Hold& hold, const Style& style = {}, std::uint32_t seed = 1) {
+    h = goal = hold;
+    left = 0;
     time = 0;
     stopping = -1;
+    random.seed(seed);
+    const double a = std::clamp(style.attack, 0.0, 1.0);
+    // Softer: a slower breath and less tongue. Harder: the reverse.
+    const double slower = std::pow(a < 0.5 ? kSoftSwell : kHardSwell, std::abs(2 * a - 1));
+    swell = hold.swell * slower;
+    buzz = hold.buzz * (a < 0.5 ? kSoftBuzz + (1 - kSoftBuzz) * 2 * a : 1 + (kHardBuzz - 1) * (2 * a - 1));
+    buzzCentre = hold.buzzCentre * slower;
+    // High notes move less; the lowest wander more (KB §6.5, §6.8).
+    const double f = hold.resonanceHz;
+    const bool low = hold.low;
+    high = low ? 1 : std::min(1.0, std::pow(400 / f, 1.5));
+    restless = low ? std::pow(std::max(1.0, 131 / f), 0.8) : high;
+    settling = style.settling * high * std::clamp(1 + style.spread * random.normal(), 0.0, 1.6);
+    speed = style.speed;
+    slow.start(5, rate, random);
+    quick.start(f, rate, random);
+    setUnsteadiness(style.wander, style.grain);
+    tension = tensionAt(slow.next(random), quick.next(random));
+    buzzHz = h.lipHz * tension;
   }
-  // The breath stops, over `seconds`.
-  void stop(double seconds = 0.07) {
+
+  // The player changes the hold, over the next `samples`.
+  void moveTo(const Hold& hold, int samples) {
+    goal = hold;
+    left = std::max(samples, 1);
+  }
+  void setUnsteadiness(double wanderCents, double grainCents) {
+    wander = kWanderGain * wanderCents * restless;
+    grain = kGrainGain * grainCents * std::min(1.0, h.resonanceHz / 262);
+  }
+
+  // The breath falls away over `seconds`, and the lips relax with it. Pressed
+  // together as hard as before, they would snap shut on the ringing tube: a
+  // burst of noise at the end of every note.
+  void stop(double seconds = kDefaultStop) {
     if (stopping >= 0) return;
     stopping = 0;
     stopTime = seconds;
@@ -85,29 +171,65 @@ class Note {
   // The settings now; `advance` moves on by one sample.
   LipState now() const {
     LipState s;
-    s.lipHz = h.lipHz;
+    s.lipHz = h.lipHz * tension;
     s.rest = h.rest;
     s.mass = h.mass;
     s.closing = h.closing;
     s.breath = h.breath;
-    if (time < h.swell) s.breath *= 0.5 - 0.5 * std::cos(kPi * time / h.swell);
-    if (stopping >= 0) s.breath *= blowing() ? 0.5 + 0.5 * std::cos(kPi * stopping / stopTime) : 0;
-    const double length = h.buzzPeriods / h.lipHz, x = time - h.buzzCentre;
-    if (std::abs(x) < length / 2)
+    if (time < swell) s.breath *= 0.5 - 0.5 * std::cos(kPi * time / swell);
+    if (stopping >= 0) {
+      const double g = blowing() ? 0.5 + 0.5 * std::cos(kPi * stopping / stopTime) : 0;
+      s.breath *= g;
+      s.rest = h.opening * (kRelaxed + (1 - kRelaxed) * g) - (h.opening - h.rest) * g;
+    }
+    const double length = h.buzzPeriods / buzzHz, x = time - buzzCentre;
+    if (std::abs(x) < length / 2 && stopping < 0)
       s.push = (0.5 + 0.5 * std::cos(2 * kPi * x / length)) * std::cos(2 * kPi * h.resonanceHz * kBuzzSharp * x) *
-               4 / length * h.buzz * h.opening * 2 * kPi * h.lipHz;
+               4 / length * buzz * h.opening * 2 * kPi * buzzHz;
     return s;
   }
   void advance() {
     time += dt;
     if (stopping >= 0) stopping += dt;
+    if (left > 0) {
+      const double k = 1.0 / left--;
+      const auto move = [k](double& a, double b) { a += (b - a) * k; };
+      move(h.breath, goal.breath);
+      move(h.lipHz, goal.lipHz);
+      move(h.rest, goal.rest);
+      move(h.mass, goal.mass);
+      move(h.closing, goal.closing);
+      move(h.opening, goal.opening);
+    }
+    tension = tensionAt(slow.next(random), quick.next(random));
   }
+
+  static constexpr double kDefaultStop = 0.2;
 
  private:
   static constexpr double kBuzzSharp = 1.0293022366434921;   // 50 cents above the resonance
+  static constexpr double kRelaxed = 0.5;                    // the opening after the breath has stopped
+  static constexpr double kPitchPerTension = 0.126;          // cents of pitch per cent of tension
+  static constexpr double kWanderGain = 2.8 / kPitchPerTension, kGrainGain = 2;
+  static constexpr double kSoftSwell = 2.5, kHardSwell = 0.6, kSoftBuzz = 0.3, kHardBuzz = 1.8;
 
-  Hold h;
-  double dt = 1.0 / 176400, time = 0, stopping = -1, stopTime = 0.07;
+  // The factor on the lips' tension: settling into pitch, wander and grain.
+  double tensionAt(double slowly, double quickly) const {
+    double cents = wander * slowly + grain * quickly;
+    if (settling != 0) {
+      const double t = time * speed;
+      cents += settling / kPitchPerTension * (-32 * std::exp(-t / 0.055) + 5.5 / (1 + std::exp((t - 0.44) / 0.06)));
+    }
+    return cents == 0 ? 1 : std::exp2(cents / 1200);
+  }
+
+  Hold h, goal;
+  Random random;
+  Drift slow, quick;
+  int left = 0;
+  double rate = 176400, dt = 1.0 / 176400, time = 0, stopping = -1, stopTime = kDefaultStop;
+  double swell = 0.03, buzz = 0, buzzCentre = 0, buzzHz = 100;
+  double tension = 1, settling = 0, speed = 1, wander = 0, grain = 0, high = 1, restless = 1;
 };
 
 }  // namespace horn

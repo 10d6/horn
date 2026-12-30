@@ -5,8 +5,9 @@ the computed bore of a double horn in F and B♭. It is a synth built on
 [synthkit](https://github.com/10d6/synthkit), and runs in the browser and as a
 VST3 / AU plugin.
 
-**Status:** being built. For now it plays a placeholder tone from B1 to F5;
-the horn itself is in `src/model/` and is wired in by PR 3 of [the plan](docs/PLAN.md).
+**Status:** playable, one tongued note at a time or several players at once, from
+B1 to F5. Slurs, hand-stopping and a room are still to come: see
+[the plan](docs/PLAN.md).
 
 ## Playing it
 
@@ -17,6 +18,11 @@ the horn itself is in `src/model/` and is wired in by PR 3 of [the plan](docs/PL
   and **plugin-linux** download (under *Checks → CI → Summary → Artifacts*).
   Unzip it and follow `INSTALL.md` inside. Tagging a version (`v0.2.0`)
   publishes them as a release.
+
+**Loudness** follows the Dynamics knob while a note sounds: the mod wheel (CC 1),
+a breath controller (CC 2) or an expression pedal (CC 11) moves it. Velocity adds
+to it, and sets how hard the note is tongued. With a breath controller, turn
+*Velocity* down in the *Playing* panel.
 
 ## Building
 

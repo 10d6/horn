@@ -34,16 +34,18 @@ class Lips {
 
   void setRate(double rate) { dt = 1 / rate; }
 
-  void setBore(const Bore& b) {
+  // `ratio` tunes it: the whole tube shorter (above 1) or longer, by a little.
+  // It can change while the bore rings.
+  void setBore(const Bore& b, double ratio = 1) {
     count = b.modeCount;
     perFlow = 0;
     for (int i = 0; i < count; ++i) {
       const auto& m = b.modes[i];
-      const double r = std::exp(m.sRe * dt);
-      turnRe[i] = r * std::cos(m.sIm * dt);
-      turnIm[i] = r * std::sin(m.sIm * dt);
-      inRe[i] = m.cRe * dt;
-      inIm[i] = m.cIm * dt;
+      const double r = std::exp(m.sRe * ratio * dt);
+      turnRe[i] = r * std::cos(m.sIm * ratio * dt);
+      turnIm[i] = r * std::sin(m.sIm * ratio * dt);
+      inRe[i] = m.cRe * ratio * dt;
+      inIm[i] = m.cIm * ratio * dt;
       perFlow += 2 * inRe[i];
     }
   }

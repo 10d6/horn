@@ -4,6 +4,7 @@
 //   notes    all 129: pitch, level, harmonics, how fast they speak, how they stop
 //   rates    the same horn at 48 and 96 kHz
 //   blocks   the output doesn't depend on how it is asked for
+//   playing  attacks, loudness and pitch moved while a note sounds, chance, clean endings
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -179,6 +180,83 @@ static void compare(const horn::Filters& filters, const std::vector<std::vector<
   std::printf("%2.0f kHz  %d notes. Worst: %.2f cents, %.2f dB level, %.2f dB rms harmonics, %.0f ms to speak, tail %.0f dB\n", filters.rate / 1000, count, w.cents, w.level, w.harmonics, w.slowest * 1000, w.tail);
 }
 
+// How far the strongest of the first three harmonics is from where it should be, cents.
+static double centsOff(const Sound& s, double hz, double from) {
+  double top = 0, at = 0;
+  for (int k = 1; k <= 3; ++k) {
+    const double size = std::abs(partial(s, hz * k, from, 0.1));
+    if (size > top) { top = size; at = hz * k; }
+  }
+  const double gap = 0.02;
+  const auto a = partial(s, at, from, 0.1), b = partial(s, at, from + gap, 0.1);
+  const double steps = std::floor((from + gap) * s.rate) - std::floor(from * s.rate);
+  return 1200 * std::log2(1 + std::arg(b * std::conj(a) * std::polar(1.0, -2 * kPi * at * steps / s.rate)) / (2 * kPi * gap * at));
+}
+
+static void playing(const horn::Filters& f) {
+  auto h = std::make_unique<horn::Horn>();
+  const auto render = [&](int midi, const horn::Style& style, std::uint32_t seed, double seconds, double stopAt, auto&& eachBlock) {
+    h->prepare(f);
+    eachBlock(-1.0);
+    h->start(midi, 1, 1, style, seed);
+    Sound s;
+    s.rate = f.rate;
+    float block[horn::Horn::kMaxFrames];
+    for (double t = 0; t < seconds; t += horn::Horn::kMaxFrames / f.rate) {
+      eachBlock(t);
+      if (t >= stopAt) h->stop();
+      h->render(block, horn::Horn::kMaxFrames);
+      s.x.insert(s.x.end(), block, block + horn::Horn::kMaxFrames);
+    }
+    return s;
+  };
+  const auto nothing = [](double) {};
+  const auto hzOf = [](double midi) { return 440 * std::exp2((midi - 69) / 12); };
+  double off = 0, burst = -99;
+  for (int midi = horn::kLowestNote; midi <= horn::kHighestNote; midi += 3) {
+    for (double attack : {0.0, 1.0}) {
+      horn::Style style;
+      style.attack = attack;
+      const double c = centsOff(render(midi, style, 1, 1, 9, nothing), hzOf(midi), 0.8);
+      off = std::max(off, std::abs(c));
+      if (!(std::abs(c) < 30)) fail("note %d with attack %.0f is %.0f cents off", midi, attack, c);
+    }
+    // From mf to pp, ff and back, then up a semitone and a half.
+    const Sound s = render(midi, {}, 1, 2, 9, [&](double t) {
+      const double loud = t < 0.4 ? 1 : t < 0.7 ? 1 - (t - 0.4) / 0.3 : t < 1.2 ? std::min(2.0, (t - 0.7) / 0.25) : 1;
+      h->set(loud, std::exp2(1.5 / 12 * std::clamp((t - 1.3) / 0.2, 0.0, 1.0)), horn::Horn::kMaxFrames);
+    });
+    const double c = centsOff(s, hzOf(midi + 1.5), 1.8);
+    off = std::max(off, std::abs(c));
+    if (!(std::abs(c) < 30)) fail("note %d, moved in loudness and pitch, is %.0f cents off", midi, c);
+
+    // No burst above 2.5 kHz as it stops (on a real horn: under 2 dB), and it reports its end.
+    const Sound end = render(midi, {}, 1, 1.4, 0.7, nothing);
+    if (h->sounding()) fail("note %d still says it sounds 0.7 s after it was stopped", midi);
+    Sound highs = end;
+    for (int pass = 0; pass < 4; ++pass) {
+      const double k = std::exp(-2 * kPi * 2500 / f.rate);
+      double y = 0, last = 0;
+      for (auto& x : highs.x) { y = k * (y + x - last); last = x; x = static_cast<float>(y); }
+    }
+    double steady = 0, late = 0;
+    for (double t = 0.45; t < 0.68; t += 0.005) steady = std::max(steady, rms(highs, t, t + 0.02));
+    for (double t = 0.72; t < 1.2; t += 0.005) late = std::max(late, rms(highs, t, t + 0.01));
+    const double rise = 20 * std::log10(late / steady);
+    burst = std::max(burst, rise);
+    if (rise > 6) fail("note %d ends with a burst of noise, %.0f dB up", midi, rise);
+  }
+  horn::Style human;
+  human.settling = 0.5;
+  human.spread = 0.25;
+  human.wander = 1;
+  human.grain = 3;
+  const auto a = render(60, human, 7, 0.3, 9, nothing), b = render(60, human, 7, 0.3, 9, nothing), c = render(60, human, 8, 0.3, 9, nothing);
+  if (a.x != b.x) fail("the same seed plays differently%s", "");
+  if (a.x == c.x) fail("two seeds play the same%s", "");
+  std::printf("playing worst: %.0f cents off, highs %+.1f dB at the end of a note\n", off, burst);
+}
+
 int main(int argc, char** argv) {
   const std::string reference = std::string(argc > 1 ? argv[1] : ".") + "/tests/reference";
   lips(reference);
@@ -190,6 +268,8 @@ int main(int argc, char** argv) {
   const Sound whole = play(*filters, 57, 1.5, 0.4, 0.3), pieces = play(*filters, 57, 1.5, 0.4, 0.3, 7), single = play(*filters, 57, 1.5, 0.4, 0.3, 1);
   if (whole.x != pieces.x || whole.x != single.x) fail("the sound depends on the block size%s", "");
   else std::printf("blocks  the same in blocks of 32, 7 and 1\n");
+
+  playing(*filters);
 
   for (double rate : {48000.0, 96000.0}) {
     filters->prepare(rate);

@@ -11,6 +11,7 @@
 //            brightness (targets.csv), and no step from one note to the next
 //   blocks   the output doesn't depend on how it is asked for
 //   slurs    up and down by up to an octave: they arrive, without a hole or a bump
+//   steady   soft notes hold their level with settling, wander and grain at their defaults
 //   ear      it can tell the wanted note from the harmonics beside it
 //   playing  attacks, loudness and pitch moved while a note sounds, chance, clean endings
 #include <algorithm>
@@ -293,6 +294,37 @@ static void slurs(const horn::Filters& f) {
   std::printf("slurs   %d, worst: %.0f cents off, %.0f dB hole, %.0f dB bump\n", count, off, hole, bump);
 }
 
+// A soft note can be had by holding the lips at the very edge of sounding, but then
+// the player's own unsteadiness makes it come and go.
+static void steady(const horn::Filters& f) {
+  auto h = std::make_unique<horn::Horn>();
+  horn::Style style;
+  style.settling = 0.5;
+  style.spread = 0.25;
+  style.wander = 1;
+  style.grain = 3;
+  double worst = 0;
+  for (int midi = horn::kLowestNote; midi <= horn::kHighestNote; ++midi)
+    for (double loudness : {0.0, 0.25})
+      for (std::uint32_t seed : {1u, 2u}) {
+        h->prepare(f);
+        h->start(midi, loudness, 1, style, seed * 97 + static_cast<std::uint32_t>(midi));
+        Sound s;
+        s.rate = f.rate;
+        float block[horn::Horn::kMaxFrames];
+        for (double t = 0; t < 1.4; t += horn::Horn::kMaxFrames / f.rate) {
+          h->render(block, horn::Horn::kMaxFrames);
+          s.x.insert(s.x.end(), block, block + horn::Horn::kMaxFrames);
+        }
+        double least = 1e9, most = 0;
+        for (double t = 0.35; t < 1.2; t += 0.05) { const double e = rms(s, t, t + 0.15); least = std::min(least, e); most = std::max(most, e); }
+        const double swing = 20 * std::log10(most / least);
+        worst = std::max(worst, swing);
+        if (swing > 6) fail("note %d at loudness %.2f swings by %.1f dB while it is held", midi, loudness, swing);
+      }
+  std::printf("steady  soft notes swing by at most %.1f dB\n", worst);
+}
+
 static void ear() {
   // The note itself, a little out, must pass; the harmonic above or below must not.
   for (double rate : {44100.0, 48000.0, 96000.0})
@@ -389,6 +421,7 @@ int main(int argc, char** argv) {
 
   range(*filters, reference);
   slurs(*filters);
+  steady(*filters);
   ear();
   playing(*filters);
 

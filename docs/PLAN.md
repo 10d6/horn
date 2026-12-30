@@ -11,12 +11,13 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | **2. The horn in C++** (done) | Lips, bore, steepening, bell and tone correction in `src/model/`, without synthkit | All 129 notes sound and match `tests/reference/` within limits set there |
 | **3. First playable horn** (done) | Separate notes, B1–F5, with releases. Velocity sets the attack; breath (CC 2), expression (CC 11) or a knob sets the loudness. Settling, wander and grain as controls. The release's burst of noise (below) | It plays in the preview; every note stops. *Listening* |
 | **4. One set of rules across C4** (done) | `Range.h` replaces `kLow` and `kHigh`. Gentler loud starts at E♭3–B3; steadier pitch on low notes | No audible step in a chromatic scale at any loudness. *Listening* |
-| **5. Slurs and legato** (this one) | Crossfade bores while the lips keep moving: lip slurs, valve slurs, changes of side. Low leaps first | Every slur up to an octave lands, at every loudness. *Listening* |
-| **6. Bend, vibrato, glide, tunings** | Bore and lips move together: PR 3 has it for scales, A4 and ±2 semitones of bend. Wide bends, glide between fingerings, a vibrato worth having | Notes stay in tune and don't jump to a neighbouring harmonic |
-| **7. Hand-stopping** | A continuous hand, open to stopped, on the smaller hand of KB §6.6 | The stopped note sits about a semitone up and sounds stopped. The least certain PR: the model won't give the metallic edge by itself |
-| **8. Room and placement** | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room | |
-| **9. Page, presets, section** | Final layout; solo and section presets; articulation keyswitches. In Poly each voice is another player, slightly different | |
-| **10. Performance and v0.1.0** | Worst case in the browser; the voice limit; SIMD or not; Ableton Live 11 | Tagged release |
+| **5. Slurs and legato** (done) | Crossfade bores while the lips keep moving: lip slurs, valve slurs, changes of side. Low leaps first | Every slur up to an octave lands, at every loudness. *Listening* |
+| **6. Soft high notes** (this one) | Added after listening to PR 5: pp goes on being soft above C4 | About 15 dB from pp to ff up to D5, and soft notes hold steady |
+| **7. Bend, vibrato, glide, tunings** | Bore and lips move together: PR 3 has it for scales, A4 and ±2 semitones of bend. Wide bends, glide between fingerings, a vibrato worth having | Notes stay in tune and don't jump to a neighbouring harmonic |
+| **8. Hand-stopping** | A continuous hand, open to stopped, on the smaller hand of KB §6.6 | The stopped note sits about a semitone up and sounds stopped. The least certain PR: the model won't give the metallic edge by itself |
+| **9. Room and placement** | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room | |
+| **10. Page, presets, section** | Final layout; solo and section presets; articulation keyswitches. In Poly each voice is another player, slightly different | |
+| **11. Performance and v0.1.0** | Worst case in the browser; the voice limit; SIMD or not; Ableton Live 11 | Tagged release |
 
 Gaps found in synthkit become small PRs there. What is learned here goes back
 to instrument-research.
@@ -37,6 +38,7 @@ to instrument-research.
 |---|---|---|---|
 | PR 3 | "Most of it sounds great!" A big change in the attack from B3 to C4; perhaps a quirk of the samples? | Not the samples: the real horn takes 27 ms on B3 and 22 ms on C4 to reach half its level (ff). The model took 7 and 52, because two separately fitted sets of settings met there. Level jumped too: 9 dB at mf, 20 dB at pp | PR 4: one set |
 | PR 4 | Approved, no comments on the sound | | |
+| PR 5 | "The slurs sound good!" Around F♯4 softer notes don't sound as soft, which makes it a little hard to play; perhaps inherent in the horn? | It is in the recordings: that player's pp rises from 68 dB at C4 to 78 at F♯4 and 84 at C5, while ff rises only 6 dB. From pp to ff is 19 dB at C4 and 9 at C5. The model followed | PR 6: high pp made softer than recorded |
 
 ## Known before starting
 
@@ -101,13 +103,13 @@ numbers only, not by ear.
   over ±2 semitones when set at the start. At ±4, two low-harmonic notes (C♯4,
   D♯4) drop to another resonance. Bending down 2 semitones *while sounding*,
   three low notes measured an octave or more low: unknown yet whether that is real or the
-  measurement (a gliding low pitch over 80 ms). For PR 6.
+  measurement (a gliding low pitch over 80 ms). For PR 7.
 - **Settling and grain** match the research: +5 cents at 200 ms with the full
   settling, about 2–4 cents of grain with the default, varying by chance from note to note.
 - **Filters are shared by the whole process.** Each part of a multi used to build its
   own, which made the first note take 535 ms in the browser; now 160 ms.
 - **Browser speed** (Chromium, one cloud core): one player 11× real time, eight at ff
-  2.2×. Eight at ff also push the limiter by 2 dB. For PR 10.
+  2.2×. Eight at ff also push the limiter by 2 dB. For PR 11.
 
 ## Learned in PR 4
 
@@ -126,7 +128,7 @@ numbers only, not by ear.
   and 13 flat at ff. `kDrift` cancels it, as a player would.
 - **Attacks between E♭3 and B3 are gentler:** at ff they now take about as long as the real horn's.
 - **PR 3's low notes "an octave low" when bent down** were the measurement, on F2: there is nothing
-  between its harmonics. B1 at ff does get rough 2 semitones down. For PR 6.
+  between its harmonics. B1 at ff does get rough 2 semitones down. For PR 7.
 - The research's settings live on in `tests/research_rules.h`, to keep holding the engine to
   `tests/reference/notes.csv`.
 
@@ -149,4 +151,17 @@ numbers only, not by ear.
   so in 13, and none ended on a wrong note. It never fired on 644 of 645 tongued notes.
 - **No recording of a slurred horn has been compared.** The size of the hole and the flare are judged
   against tongued notes only. *Sources to obtain* in instrument-research lists slurs.
-- **Glide** still slides from the old fingering's pitch and stops at 4 semitones: PR 6.
+- **Glide** still slides from the old fingering's pitch and stops at 4 semitones: PR 7.
+
+## Learned in PR 6
+
+- **High pp is ours, not Iowa's.** From D4 up the pp targets are held at 16 dB below ff, easing to about 10 at
+  F5 (`RANGE` in `tools/fit_range.py`), and are a little duller to go with it. mf and ff are still as recorded,
+  so the horn still gets about 8 dB louder from C4 to C5.
+- **What came out:** F♯4 at pp is 73 dB instead of 77, C5 79 instead of 84. From pp to ff: 17 dB at F♯4, 15 at
+  C5, 11 at F5.
+- **Soft and steady is harder than soft.** The first fit got pp a little lower still, by holding the lips
+  at the edge of sounding. With settling and wander on, 58 of 1,088 soft high notes then swung by more than 4 dB, some
+  by 12. The fit now also plays every note with the lips 50 and 100 cents tighter, and it must hold there.
+  Afterwards none did.
+- **Fit with the player's unsteadiness in mind, and test with it on.** Every earlier check of pp had it off.

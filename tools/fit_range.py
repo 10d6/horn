@@ -11,7 +11,7 @@ The buzz for slurs ("slur" in range.json) was set by hand from tools/slurs.py: t
 
 Usage (needs numpy, scipy, soundfile, a build of this repo, and a checkout of 10d6/instrument-research with its audio):
   python3 tools/fit_range.py ../instrument-research targets     write tests/reference/targets.csv
-  python3 tools/fit_range.py ../instrument-research fit ff 1100 [seed]    go on from tools/range.json for 1100 s (pp, mf or ff)
+  python3 tools/fit_range.py ../instrument-research fit ff 1100 [seed [first point]]    go on from tools/range.json for 1100 s (pp, mf or ff)
   python3 tools/fit_range.py ../instrument-research write       tune every note and write src/model/Range.h; build again after
   python3 tools/fit_range.py ../instrument-research show        every note against its targets
 """
@@ -25,6 +25,8 @@ FIRST_HZ, SPACING, POINTS = 57., .4, 10       # the points: 57 Hz and every 0.4 
 AT = np.log2(FIRST_HZ) + SPACING * np.arange(POINTS)
 FITTED = 7                                    # of the nine settings: log breath, log opening, tension (of the resonance), log mass,
                                               # log closing, log swell, log buzz; then buzz centre (swells) and length (periods)
+TIGHTER = (50., 100.)                         # cents
+RANGE, DULLER = 16., .012                     # dB from pp to ff at least; how much duller per dB softer
 RESONANCE = {}
 for l in open(at("src/model/Tables.h")):
     m_ = re.match(r"  \{(\d+), (?:true|false), \d+, \d+, [-\d.e]+, ([-\d.e]+)", l)
@@ -92,10 +94,16 @@ def make_targets(path):
                 a, b = min(gap) - 1, max(gap) + 1; ya = np.mean([v[ms.index(m)] for m in ms if a - 4 <= m <= a]); yb = np.mean([v[ms.index(m)] for m in ms if b <= m <= b + 3])
                 for m in gap: s[m - 35] = ya + (yb - ya) * (m - a + 1) / (b + 1.5 - a + 1)
             T[name, d] = s if name == "level" else np.exp(s)
+    # That player's soft notes get louder on the way up, until pp is only 9 dB below ff: hard to play. Ours go on being
+    # soft above C4: at least RANGE dB below ff, and duller with it. mf and ff stay as recorded.
+    room = RANGE - .9 * np.maximum(0, np.array(NOTES) - 71)   # the highest won't hold steady so far down
+    softer = np.maximum(0, (T["level", "pp"] - (T["level", "ff"] - room)) * (np.array(NOTES) > 60)); T["level", "pp"] = T["level", "pp"] - softer
+    T["centroid", "pp"] = np.maximum(T["centroid", "pp"] * np.exp(-DULLER * softer), 1.06 * np.array([hz(m) for m in NOTES]))
+    asis = lambda d, m: (d, m) in I and not (d == "pp" and softer[m - 35] > 1)
     with open(at("tests/reference/targets.csv"), "w") as f:
-        f.write("# from the University of Iowa MIS French horn, smoothed over neighbouring notes, by tools/fit_range.py; recorded=0: no such recording, interpolated\nmidi,loudness,level_db_1p5m,centroid_hz,lateness_ms,recorded\n")
+        f.write("# from the University of Iowa MIS French horn, smoothed over neighbouring notes, by tools/fit_range.py; recorded=0: no such recording, or (high pp) made softer than it\nmidi,loudness,level_db_1p5m,centroid_hz,lateness_ms,recorded\n")
         for m in NOTES:
-            for d in LOUD: f.write(f"{m},{d},{T['level', d][m - 35]:.2f},{T['centroid', d][m - 35]:.1f},{T['late', d][m - 35]:.1f},{int((d, m) in I)}\n")
+            for d in LOUD: f.write(f"{m},{d},{T['level', d][m - 35]:.2f},{T['centroid', d][m - 35]:.1f},{T['late', d][m - 35]:.1f},{int(asis(d, m))}\n")
 
 
 def targets():
@@ -104,20 +112,33 @@ def targets():
 
 
 # --- the fit ------------------------------------------------------------------------------------------
-def fit(path, d, seconds, seed):
-    T, I = targets(), iowa(path); L, C, S = T["level", d], T["centroid", d], T["late", d]; g = np.random.default_rng(seed); store = json.load(open(at("tools/range.json"))); K = np.array(store[d]); K0 = K.copy()
+def fit(path, d, seconds, seed, first=0):
+    T, I = targets(), iowa(path)
+    with open(at("tests/reference/targets.csv")) as f: asis = {(r["loudness"], int(r["midi"])) for r in csv.DictReader(l for l in f if l[0] != "#") if r["recorded"] == "1"}
+    L, C, S = T["level", d], T["centroid", d], T["late", d]; g = np.random.default_rng(seed); store = json.load(open(at("tools/range.json"))); K = np.array(store[d]); K0 = K.copy()
 
     def cost(m, x):
         f = measure(x, m); i = m - 35
         if f is None: return 60., None
         c = .5 * ((f["level"] - L[i]) / 1.5) ** 2 + .5 * (np.log(f["centroid"] / C[i]) / .1) ** 2 + .5 * (np.log(f["late"] / S[i]) / .35) ** 2
         c += .25 * max(0, f["between"] + 34) + 15 * max(0, f["ripple"] - .15) + .02 * max(0, abs(f["cents"]) - 20) ** 1.5
-        if (d, m) in I:
+        if (d, m) in asis:
             n = min(len(f["H"]), 30, int(4000 / hz(m))); h = np.array([float(I[d, m][f"h{k}_db"] or -70) for k in range(1, n + 1)]); c += .6 * np.sqrt(np.mean((f["H"][:n].clip(-40) - h.clip(-40)) ** 2))
         else: c += 2
         return min(c, 60.), f
 
-    def run(K, ms): return {m: cost(m, x) for m, x in zip(ms, play([line(m, settings(K, m)) for m in ms], 1.))}
+    def run(K, ms):
+        """Each note, and again with the lips a little tighter, as settling and wander will have them: it must hold there too. A
+        note can be had as soft as you like at the edge of sounding, but then it comes and goes."""
+        lines = [line(m, settings(K, m)) for m in ms]
+        for cents in TIGHTER:
+            for m in ms: s = settings(K, m).copy(); s[2] *= 2 ** (cents / 1200); lines.append(line(m, s))
+        X = play(lines, 1.).reshape(1 + len(TIGHTER), len(ms), -1); E = {}; level = lambda x: 20 * np.log10(np.std(x[int(.6 * SR):int(.95 * SR)]) / 2e-5 + 1e-9)
+        for i, m in enumerate(ms):
+            c, f = cost(m, X[0, i])
+            if f: v = [f["level"]] + [level(x) for x in X[1:, i]]; c += sum(min(20, .5 * max(0, p - q - 1.2) ** 2 + 2 * max(0, q - p) ** 2) for p, q in zip(v, v[1:]))
+            E[m] = c, f
+        return E
 
     def total(E, K):
         c = sum(v[0] for v in E.values())
@@ -128,7 +149,7 @@ def fit(path, d, seconds, seed):
 
     E = run(K, NOTES); best = total(E, K); print(d, "start %.1f" % best); end = time.time() + seconds; step = np.array([.12, .12, .03, .12, .15, .2, .35])
     while time.time() < end:
-        k = int(g.integers(POINTS)); Q = K.copy(); w = 1 if g.random() < .7 else 2; Q[max(0, k - w + 1):k + w, :FITTED] += g.normal(size=FITTED) * (g.random(FITTED) < .4) * step * (2 if g.random() < .2 else 1)
+        k = int(g.integers(first, POINTS)); Q = K.copy(); w = 1 if g.random() < .7 else 2; Q[max(first, k - w + 1):k + w, :FITTED] += g.normal(size=FITTED) * (g.random(FITTED) < .4) * step * (2 if g.random() < .2 else 1)
         Q[:, 2] = Q[:, 2].clip(.42, .97); ms = [m for m in NOTES if np.any(settings(Q, m) != settings(K, m))]
         if not ms: continue
         E2 = {**E, **run(Q, ms)}; c = total(E2, Q)
@@ -164,7 +185,7 @@ def show():
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[1:] == ["targets"]: make_targets(a[0])
-    elif len(a) >= 4 and a[1] == "fit": fit(a[0], a[2], float(a[3]), int(a[4]) if len(a) > 4 else 1)
+    elif len(a) >= 4 and a[1] == "fit": fit(a[0], a[2], float(a[3]), int(a[4]) if len(a) > 4 else 1, int(a[5]) if len(a) > 5 else 0)
     elif a[1:] == ["write"]:
         D = np.zeros((len(NOTES), len(STEPS))); build = lambda: subprocess.run(["cmake", "--build", at("build"), "--target", "horn_probe"], check=True, capture_output=True)
         for turn in range(3):                 # tune, and tune what is left

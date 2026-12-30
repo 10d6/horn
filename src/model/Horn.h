@@ -72,18 +72,21 @@ class Horn {
   void prepare(const Filters& filters);
   void reset();
 
-  // From silence. midi, the fingering: kLowestNote to kHighestNote. loudness: 0 pp, 1 mf,
-  // 2 ff. ratio: how far the pitch is from that note in equal temperament at A = 440.
-  void start(int midi, double loudness, double ratio = 1, const Style& style = {}, std::uint32_t seed = 1);
-  // The same with the player's settings given, for fitting and tests.
+  // Pitches are in semitones, as MIDI notes with fractions; 69 is 440 Hz. The horn
+  // takes the nearest fingering and tunes its tube the rest of the way.
+  static constexpr double kLowestPitch = kLowestNote - 3, kHighestPitch = kHighestNote + 3;
+
+  // From silence. loudness: 0 pp, 1 mf, 2 ff. midi: another fingering than the nearest, for tests.
+  void start(double pitch, double loudness, const Style& style = {}, std::uint32_t seed = 1, int midi = -1);
+  // With the player's settings given, for fitting and tests.
   void start(int midi, const Hold& hold, double ratio = 1, const Style& style = {}, std::uint32_t seed = 1);
-  // While it sounds. The change is spread over the next `frames`.
-  void set(double loudness, double ratio, int frames);
+  // While it sounds: call it for each block, before render(). The change is spread over the
+  // next `frames`. The pitch may go anywhere: far from the fingering, the horn takes another.
+  void set(double loudness, double pitch, int frames);
   // On to another note without the tongue: the lips and the tube both move, over `seconds`.
-  void slur(int midi, double loudness, double ratio, double seconds);
+  void slur(double pitch, double loudness, double seconds);
   void setUnsteadiness(double wanderCents, double grainCents) { note.setUnsteadiness(wanderCents, grainCents); }
   void stop(double seconds = Note::kDefaultStop) { note.stop(seconds); }
-  static constexpr double kMaxBend = 1.26;   // about 4 semitones either way
   bool blowing() const { return note.blowing(); }
   // How often this note has been missed and corrected.
   int corrections() const { return tries; }
@@ -97,14 +100,21 @@ class Horn {
   int latency() const;
 
  private:
-  double wantedHz() const;
+  double ratioOf(int tube) const;
+  void hear(double after);
   void listen(float x);
+  void refinger(int frames);
 
   const Filters* filters = nullptr;
-  int fingering = 0;                       // what the lips are playing or moving to
-  int fingerings[Lips::kTubes] = {};       // and what each tube of theirs is
-  double loudness = 0, ratio = 1;   // ratio: the bore's tuning, the drift taken off
-  double wanted = 1;                // the pitch asked for, over the fingering's in equal temperament
+  // Each of the lips' tubes: its fingering (from 0), its tuning, and whether it goes with the
+  // pitch (one left behind by a slur doesn't).
+  int fingerings[Lips::kTubes] = {};
+  double ratios[Lips::kTubes] = {1, 1, 1};
+  bool follows[Lips::kTubes] = {true};
+  double loudness = 0, pitch = 60;
+  double heardPitch = 60;         // where the ear last began to listen
+  double drift = 0;               // semitones a second, lately
+  int next = -1, untilNext = 0;   // the tube being readied, and frames until it takes over
   bool alive = false;
   int quietFrames = 0;
   float shares[Lips::kTubes] = {1};

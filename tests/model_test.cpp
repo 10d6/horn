@@ -11,6 +11,7 @@
 //            brightness (targets.csv), and no step from one note to the next
 //   blocks   the output doesn't depend on how it is asked for
 //   slurs    up and down by up to an octave: they arrive, without a hole or a bump
+//   bends    slides of up to an octave, through changes of fingering: in tune, unbroken
 //   steady   soft notes hold their level with settling, wander and grain at their defaults
 //   ear      it can tell the wanted note from the harmonics beside it
 //   playing  attacks, loudness and pitch moved while a note sounds, chance, clean endings
@@ -274,7 +275,7 @@ static void slurs(const horn::Filters& f) {
         const int slurAt = static_cast<int>(0.45 * f.rate) / horn::Horn::kMaxFrames;
         float block[horn::Horn::kMaxFrames];
         for (int i = 0; i * horn::Horn::kMaxFrames < 1.0 * f.rate; ++i) {
-          if (i == slurAt) h->slur(to, loud, 1, 0.02);
+          if (i == slurAt) h->slur(to, loud, 0.02);
           h->render(block, horn::Horn::kMaxFrames);
           s.x.insert(s.x.end(), block, block + horn::Horn::kMaxFrames);
         }
@@ -294,6 +295,42 @@ static void slurs(const horn::Filters& f) {
   std::printf("slurs   %d, worst: %.0f cents off, %.0f dB hole, %.0f dB bump\n", count, off, hole, bump);
 }
 
+static void bends(const horn::Filters& f) {
+  auto h = std::make_unique<horn::Horn>();
+  int count = 0;
+  double off = 0, hole = 0;
+  for (int from = horn::kLowestNote; from <= horn::kHighestNote; from += 3)
+    for (int by : {-12, -7, -4, -2, 2, 4, 7, 12})
+      for (double over : {0.3, 1.0}) {
+        const int to = from + by, loud = count % 3;
+        if (to < horn::kLowestNote || to > horn::kHighestNote) continue;
+        h->prepare(f);
+        h->start(from, loud);
+        Sound s;
+        s.rate = f.rate;
+        float block[horn::Horn::kMaxFrames];
+        for (double t = 0; t < over + 0.9; t += horn::Horn::kMaxFrames / f.rate) {
+          h->set(loud, from + by * std::clamp((t - 0.4) / over, 0.0, 1.0), horn::Horn::kMaxFrames);
+          h->render(block, horn::Horn::kMaxFrames);
+          s.x.insert(s.x.end(), block, block + horn::Horn::kMaxFrames);
+        }
+        ++count;
+        const double cents = centsOff(s, 440 * std::exp2((to - 69) / 12.0), over + 0.75);
+        off = std::max(off, std::abs(cents));
+        if (!(std::abs(cents) < 25)) fail("bend from %d by %d in %.1f s ends %.0f cents off", from, by, over, cents);
+        if (over < 1) continue;   // fast wide ones may thin out on the way
+        const double w = std::max(0.015, 2.5 * std::exp2((69 - std::min(from, to)) / 12.0) / 440), before = rms(s, 0.3, 0.4), after = rms(s, over + 0.6, over + 0.85);
+        double least = 0;
+        for (double t = 0.4; t < over + 0.5; t += 0.01) {
+          const double x = std::clamp((t + w / 2 - 0.4) / over, 0.0, 1.0);
+          least = std::min(least, 20 * std::log10(rms(s, t, t + w) / (std::pow(before, 1 - x) * std::pow(after, x))));
+        }
+        hole = std::min(hole, least);
+        if (least < -9) fail("bend from %d by %d in %.1f s: the sound drops by %.0f dB on the way", from, by, over, -least);
+      }
+  std::printf("bends   %d, worst: %.0f cents off, %.0f dB hole\n", count, off, hole);
+}
+
 // A soft note can be had by holding the lips at the very edge of sounding, but then
 // the player's own unsteadiness makes it come and go.
 static void steady(const horn::Filters& f) {
@@ -308,7 +345,7 @@ static void steady(const horn::Filters& f) {
     for (double loudness : {0.0, 0.25})
       for (std::uint32_t seed : {1u, 2u}) {
         h->prepare(f);
-        h->start(midi, loudness, 1, style, seed * 97 + static_cast<std::uint32_t>(midi));
+        h->start(midi, loudness, style, seed * 97 + static_cast<std::uint32_t>(midi));
         Sound s;
         s.rate = f.rate;
         float block[horn::Horn::kMaxFrames];
@@ -348,7 +385,7 @@ static void playing(const horn::Filters& f) {
   const auto render = [&](int midi, const horn::Style& style, std::uint32_t seed, double seconds, double stopAt, auto&& eachBlock) {
     h->prepare(f);
     eachBlock(-1.0);
-    h->start(midi, 1, 1, style, seed);
+    h->start(midi, 1, style, seed);
     Sound s;
     s.rate = f.rate;
     float block[horn::Horn::kMaxFrames];
@@ -374,7 +411,7 @@ static void playing(const horn::Filters& f) {
     // From mf to pp, ff and back, then up a semitone and a half.
     const Sound s = render(midi, {}, 1, 2, 9, [&](double t) {
       const double loud = t < 0.4 ? 1 : t < 0.7 ? 1 - (t - 0.4) / 0.3 : t < 1.2 ? std::min(2.0, (t - 0.7) / 0.25) : 1;
-      h->set(loud, std::exp2(1.5 / 12 * std::clamp((t - 1.3) / 0.2, 0.0, 1.0)), horn::Horn::kMaxFrames);
+      h->set(loud, midi + 1.5 * std::clamp((t - 1.3) / 0.2, 0.0, 1.0), horn::Horn::kMaxFrames);
     });
     const double c = centsOff(s, hzOf(midi + 1.5), 1.8);
     off = std::max(off, std::abs(c));
@@ -421,6 +458,7 @@ int main(int argc, char** argv) {
 
   range(*filters, reference);
   slurs(*filters);
+  bends(*filters);
   steady(*filters);
   ear();
   playing(*filters);

@@ -63,6 +63,14 @@ inline double driftFor(int midi, double loudness) {
   return row[j] + (row[j + 1] - row[j]) * (y - j);
 }
 
+// How far off it would be with its tube stretched to another pitch, `semitones` away: cents.
+inline double pullFor(int midi, double semitones) {
+  const double y = (std::clamp(semitones, -4.0, 4.0) + 4) / 2;
+  const int j = std::min(static_cast<int>(y), 3);
+  const double* row = kPull[midi - kLowestNote];
+  return row[j] + (row[j + 1] - row[j]) * (y - j);
+}
+
 // Small repeatable random numbers.
 class Random {
  public:
@@ -88,6 +96,14 @@ class Drift {
     to = r.normal();
   }
   void setSpeed(double hz, double rate) { step = hz / rate; }
+  // The value `samples` on; fewer than a step's worth.
+  double skip(int samples, Random& r) {
+    const double one = step;
+    step *= samples;
+    const double v = next(r);
+    step = one;
+    return v;
+  }
   double next(Random& r) {
     const double v = from + (to - from) * at * at * (3 - 2 * at);
     at += step;
@@ -101,6 +117,37 @@ class Drift {
 
  private:
   double step = 0, at = 0, from = 0, to = 0;
+};
+
+// A player's vibrato: pitch, and a little loudness with it, not quite regular.
+class Vibrato {
+ public:
+  void start(double rate, std::uint32_t seed) {
+    random.seed(seed);
+    time = 0;
+    phase = 0;
+    quicker.start(1.3, rate, random);
+    wider.start(0.9, rate, random);
+  }
+  // Moves on by `samples`. depth: cents either way. It waits `delay` seconds, then grows.
+  void advance(int samples, double rate, double depth, double hz, double delay) {
+    time += samples / rate;
+    const double q = quicker.skip(samples, random), w = wider.skip(samples, random);
+    phase += samples / rate * hz * (1 + 0.04 * q);
+    phase -= std::floor(phase);
+    const double grown = std::clamp((time - delay) / kGrows, 0.0, 1.0);
+    swing = depth * std::max(0.0, 1 + 0.15 * w) * grown * grown * (3 - 2 * grown) * std::sin(2 * kPi * phase);
+  }
+  double semitones() const { return swing / 100; }
+  double loudness() const { return kLouder * swing; }   // of 0 to 2, added
+
+ private:
+  static constexpr double kGrows = 0.5;         // s
+  static constexpr double kLouder = 0.003;      // 20 cents: 0.5 dB or so either way
+
+  Random random;
+  Drift quicker, wider;
+  double time = 0, phase = 0, swing = 0;
 };
 
 // The player's ear: whether the horn sounds the note that was meant. A lip slur

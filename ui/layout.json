@@ -9,6 +9,12 @@
       { "param": "slur", "info": "In Legato: how long the lips and valves take from one note to the next when you play it before letting go of the last." },
       { "param": "release", "info": "How long the breath takes to stop. A real player's notes end like about 0.2 to 0.3 s." }
     ] },
+    { "title": "Vibrato", "controls": [
+      { "param": "vib.depth", "label": "Depth", "info": "How far the pitch swings each way. Orchestral horn players mostly play without; soloists use about 10 to 25 cents." },
+      { "param": "vib.touch", "label": "Aftertouch", "info": "How much more pressing into a held key adds." },
+      { "param": "vib.rate", "label": "Rate" },
+      { "param": "vib.delay", "label": "Delay", "info": "How long a tongued note is held before the vibrato grows. It goes on through a slur." }
+    ] },
     { "title": "Player", "controls": [
       { "param": "settle.amount", "label": "Settling", "info": "Notes start a little flat and slide into pitch. 100% is what was measured on a real horn, 0 is none." },
       { "param": "settle.speed", "label": "Speed", "info": "2x settles in half the time." },

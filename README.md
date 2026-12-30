@@ -22,6 +22,10 @@ B1 to F5. Hand-stopping and a room are still to come: see
 **Slurs:** in Legato (the default), play the next note before letting go of the
 last. Leave a gap, or choose Mono, to tongue each one.
 
+**Pitch:** bends and *Glide* can go any distance; the horn changes fingering on the
+way. Press into a held key (aftertouch) for vibrato, or turn up *Depth* in the
+*Vibrato* panel.
+
 **Loudness** follows the Dynamics knob while a note sounds: the mod wheel (CC 1),
 a breath controller (CC 2) or an expression pedal (CC 11) moves it. Velocity adds
 to it, and sets how hard the note is tongued. With a breath controller, turn

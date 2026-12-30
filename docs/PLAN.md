@@ -12,8 +12,8 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | **3. First playable horn** (done) | Separate notes, B1–F5, with releases. Velocity sets the attack; breath (CC 2), expression (CC 11) or a knob sets the loudness. Settling, wander and grain as controls. The release's burst of noise (below) | It plays in the preview; every note stops. *Listening* |
 | **4. One set of rules across C4** (done) | `Range.h` replaces `kLow` and `kHigh`. Gentler loud starts at E♭3–B3; steadier pitch on low notes | No audible step in a chromatic scale at any loudness. *Listening* |
 | **5. Slurs and legato** (done) | Crossfade bores while the lips keep moving: lip slurs, valve slurs, changes of side. Low leaps first | Every slur up to an octave lands, at every loudness. *Listening* |
-| **6. Soft high notes** (this one) | Added after listening to PR 5: pp goes on being soft above C4 | About 15 dB from pp to ff up to D5, and soft notes hold steady |
-| **7. Bend, vibrato, glide, tunings** | Bore and lips move together: PR 3 has it for scales, A4 and ±2 semitones of bend. Wide bends, glide between fingerings, a vibrato worth having | Notes stay in tune and don't jump to a neighbouring harmonic |
+| **6. Soft high notes** (done) | Added after listening to PR 5: pp goes on being soft above C4 | About 15 dB from pp to ff up to D5, and soft notes hold steady |
+| **7. Bend, vibrato, glide, tunings** (this one) | Bore and lips move together: PR 3 has it for scales, A4 and ±2 semitones of bend. Wide bends, glide between fingerings, a vibrato worth having | Notes stay in tune and don't jump to a neighbouring harmonic |
 | **8. Hand-stopping** | A continuous hand, open to stopped, on the smaller hand of KB §6.6 | The stopped note sits about a semitone up and sounds stopped. The least certain PR: the model won't give the metallic edge by itself |
 | **9. Room and placement** | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room | |
 | **10. Page, presets, section** | Final layout; solo and section presets; articulation keyswitches. In Poly each voice is another player, slightly different | |
@@ -39,6 +39,7 @@ to instrument-research.
 | PR 3 | "Most of it sounds great!" A big change in the attack from B3 to C4; perhaps a quirk of the samples? | Not the samples: the real horn takes 27 ms on B3 and 22 ms on C4 to reach half its level (ff). The model took 7 and 52, because two separately fitted sets of settings met there. Level jumped too: 9 dB at mf, 20 dB at pp | PR 4: one set |
 | PR 4 | Approved, no comments on the sound | | |
 | PR 5 | "The slurs sound good!" Around F♯4 softer notes don't sound as soft, which makes it a little hard to play; perhaps inherent in the horn? | It is in the recordings: that player's pp rises from 68 dB at C4 to 78 at F♯4 and 84 at C5, while ff rises only 6 dB. From pp to ff is 19 dB at C4 and 9 at C5. The model followed | PR 6: high pp made softer than recorded |
+| PR 6 | "That works" | | |
 
 ## Known before starting
 
@@ -165,3 +166,20 @@ numbers only, not by ear.
   by 12. The fit now also plays every note with the lips 50 and 100 cents tighter, and it must hold there.
   Afterwards none did.
 - **Fit with the player's unsteadiness in mind, and test with it on.** Every earlier check of pp had it off.
+
+## Learned in PR 7
+
+- **A tube can be stretched a long way.** Every fingering plays cleanly up to 3 semitones off, and nearly all
+  do an octave off (13 of 186 break, all downward). So bends, scales and vibrato just tune the tube.
+- **Past 3.5 semitones the horn takes a nearer fingering without a seam:** the new tube is blown along unheard for
+  50 ms until it rings, then takes over in 50 to 100 ms. Over 130 glides the highs rose by a median 0.8 dB
+  (0.6 with no change at all); on some low notes it is more, over 6 dB in about one glide in eight.
+- **All 390 bends and glides of 0.3 or 1 s, 2 to 12 semitones, arrive.** At 1 s they stay within 16 cents of
+  the path. An octave in 0.3 s lags more and can thin out on the lowest notes; anything wide in under 0.1 s dips
+  like a slur.
+- **Stretched tubes were up to 13 cents out** (90 % of notes, 3 semitones off). `kPull` in `Range.h` corrects it: now
+  6, and 4 at 2 semitones.
+- **Vibrato** is the tube's length plus a little loudness (about 0.6 dB either way at 25 cents), with rate and depth not
+  quite regular. It is a design, not a measurement: no recording of a horn's vibrato has been compared. Off by default, as
+  orchestral players mostly play; aftertouch adds it.
+- **PR 3's and PR 6's rough low bends** (B1 at ff, 2 semitones down) don't show in the stretch trials.

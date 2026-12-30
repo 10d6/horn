@@ -3,7 +3,7 @@
 //   horn_play OUT.f32 RATE "35:2 41:1:1.5 60:0.5" [name=value ...]     notes as midi:loudness[:seconds]
 //       gap=.05 stop=.2 tail=.4 (seconds), attack=.5 settling=0 speed=1 spread=0 wander=0 grain=0 (Player.h), seed=1,
 //       to=L: the loudness moves to L over each note; tune=0 and bend=0: semitones off the note, from the start and
-//       added over each note
+//       added over the first `over`=1 seconds of each note
 //   horn_play --lips OUT.f64 MIDI LOUDNESS SECONDS          mouthpiece pressure and lip opening, in turn, at 176.4 kHz
 //
 // Loudness: 0 pp, 1 mf, 2 ff. The output is pressure in Pa at 1.5 m.
@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
       if (!std::strncmp(argv[i], name, std::strlen(name)) && argv[i][std::strlen(name)] == '=') return std::atof(argv[i] + std::strlen(name) + 1);
     return otherwise;
   };
-  const double gap = option("gap", 0.05), stop = option("stop", horn::Note::kDefaultStop), tail = option("tail", 0.4), to = option("to", nothing), tune = option("tune", 0), bend = option("bend", 0);
+  const double gap = option("gap", 0.05), stop = option("stop", horn::Note::kDefaultStop), tail = option("tail", 0.4), to = option("to", nothing), tune = option("tune", 0), bend = option("bend", 0), over = option("over", 1);
   horn::Style style;
   style.attack = option("attack", 0.5);
   style.settling = option("settling", 0);
@@ -68,11 +68,11 @@ int main(int argc, char** argv) {
     double loudness = 1, seconds = 1.2;
     std::sscanf(n.c_str(), "%d:%lf:%lf", &midi, &loudness, &seconds);
     player->reset();
-    player->start(midi, loudness, std::exp2(tune / 12), style, seed++);
+    player->start(midi + tune, loudness, style, seed++);
     const int total = static_cast<int>((seconds + tail) * rate), off = static_cast<int>(seconds * rate);
     for (int i = 0; i < total; i += horn::Horn::kMaxFrames) {
       if (i >= off && player->blowing()) player->stop(stop);
-      if (i < off) player->set(loudness + (to == nothing ? 0 : (to - loudness) * i / off), std::exp2((tune + bend * i / off) / 12), horn::Horn::kMaxFrames);
+      if (i < off) player->set(loudness + (to == nothing ? 0 : (to - loudness) * i / off), midi + tune + bend * std::min(1.0, i / (over * rate)), horn::Horn::kMaxFrames);
       float block[horn::Horn::kMaxFrames];
       player->render(block, horn::Horn::kMaxFrames);
       all.insert(all.end(), block, block + horn::Horn::kMaxFrames);

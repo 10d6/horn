@@ -75,6 +75,8 @@ class Horn {
   // From silence. midi, the fingering: kLowestNote to kHighestNote. loudness: 0 pp, 1 mf,
   // 2 ff. ratio: how far the pitch is from that note in equal temperament at A = 440.
   void start(int midi, double loudness, double ratio = 1, const Style& style = {}, std::uint32_t seed = 1);
+  // The same with the player's settings given, for fitting and tests.
+  void start(int midi, const Hold& hold, double ratio = 1, const Style& style = {}, std::uint32_t seed = 1);
   // While it sounds. The change is spread over the next `frames`.
   void set(double loudness, double ratio, int frames);
   void setUnsteadiness(double wanderCents, double grainCents) { note.setUnsteadiness(wanderCents, grainCents); }

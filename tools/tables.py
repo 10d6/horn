@@ -95,7 +95,7 @@ def header(bores, W, commit):
           f"inline constexpr int kBellPoints = {len(BELL_HZ)};", "inline constexpr double kBellHz[kBellPoints] = {" + ", ".join(g(x) for x in BELL_HZ) + "};",
           f"inline constexpr Response kBell[{len(bores)}][kBellPoints] = {{"]
     for b in bores: o += ["{"] + fill(b["bell"]) + ["},"]
-    o += ["};", "", "// Settings for the lips, breath and opening at pp, mf and ff. PR 4 replaces the two sets with one.",
+    o += ["};", "", "// The research's settings for the lips, breath and opening at pp, mf and ff. Only the tests use them: the horn plays Range.h.",
           f"inline constexpr int kLastLowNote = {W.SPLIT};   // LowRule up to here, HighRule above", "",
           "// With x = resonance / 131 Hz.", "struct LowRule {",
           "  double breath, breathPower;    // Pa, x^power", "  double opening, openingPower;  // m, x^-power",

@@ -9,8 +9,8 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 |---|---|---|
 | **1. Identity, tables, references** (done) | `synth.json`; every fingering's bore, slide and lip settings as C++ tables; what the research model plays, as numbers | The tables regenerate identically; CI passes |
 | **2. The horn in C++** (done) | Lips, bore, steepening, bell and tone correction in `src/model/`, without synthkit | All 129 notes sound and match `tests/reference/` within limits set there |
-| **3. First playable horn** (this one) | Separate notes, B1–F5, with releases. Velocity sets the attack; breath (CC 2), expression (CC 11) or a knob sets the loudness. Settling, wander and grain as controls. The release's burst of noise (below) | It plays in the preview; every note stops. *Listening* |
-| **4. One set of rules across C4** | Replaces `kLow` and `kHigh`. Gentler loud starts at E♭3–B3; steadier pitch on low notes | No audible step in a chromatic scale at any loudness. *Listening* |
+| **3. First playable horn** (done) | Separate notes, B1–F5, with releases. Velocity sets the attack; breath (CC 2), expression (CC 11) or a knob sets the loudness. Settling, wander and grain as controls. The release's burst of noise (below) | It plays in the preview; every note stops. *Listening* |
+| **4. One set of rules across C4** (this one) | `Range.h` replaces `kLow` and `kHigh`. Gentler loud starts at E♭3–B3; steadier pitch on low notes | No audible step in a chromatic scale at any loudness. *Listening* |
 | **5. Slurs and legato** | Crossfade bores while the lips keep moving: lip slurs, valve slurs, changes of side. Low leaps first | Every slur up to an octave lands, at every loudness. *Listening* |
 | **6. Bend, vibrato, glide, tunings** | Bore and lips move together: PR 3 has it for scales, A4 and ±2 semitones of bend. Wide bends, glide between fingerings, a vibrato worth having | Notes stay in tune and don't jump to a neighbouring harmonic |
 | **7. Hand-stopping** | A continuous hand, open to stopped, on the smaller hand of KB §6.6 | The stopped note sits about a semitone up and sounds stopped. The least certain PR: the model won't give the metallic edge by itself |
@@ -30,6 +30,12 @@ to instrument-research.
 - **The tables are public; recordings are not included.** No licence chosen yet.
   Iowa's samples have no formal licence: get written confirmation before a
   commercial release.
+
+## Listening log
+
+| Round | The owner heard | What was measured | Change |
+|---|---|---|---|
+| PR 3 | "Most of it sounds great!" A big change in the attack from B3 to C4; perhaps a quirk of the samples? | Not the samples: the real horn takes 27 ms on B3 and 22 ms on C4 to reach half its level (ff). The model took 7 and 52, because two separately fitted sets of settings met there. Level jumped too: 9 dB at mf, 20 dB at pp | PR 4: one set |
 
 ## Known before starting
 
@@ -101,3 +107,24 @@ numbers only, not by ear.
   own, which made the first note take 535 ms in the browser; now 160 ms.
 - **Browser speed** (Chromium, one cloud core): one player 11× real time, eight at ff
   2.2×. Eight at ff also push the limiter by 2 dB. For PR 10.
+
+## Learned in PR 4
+
+- **One smooth set of settings plays the whole range.** Just blending the two old sets
+  between D3 and G♯4 already sounded every note; `tools/fit_range.py` then fitted ten points
+  per setting to the Iowa horn (`tests/reference/targets.csv`).
+- **It is nearer the real horn everywhere, not just at the join.** Every note is within
+  2.2 dB of its level and 11 % of its brightness at pp, mf and ff. Before, B3 at mf was 8 dB too loud and
+  ff was up to 20 % too dull. From note to note the level varies by about 1 dB rms around the
+  trend, as much as the real player's.
+- **The gaps are guesses:** Iowa has no pp from C2 to B3 and no mf from C3 to B3, so the targets
+  run straight across.
+- **What steps are left** (up to 3 dB, and attacks up to 1.65 times as long) come where the
+  fingering moves to another harmonic: F2 to F♯2, C3 to C♯3.
+- **Pitch no longer drifts with loudness.** Left alone, notes would be up to 22 cents sharp at pp
+  and 13 flat at ff. `kDrift` cancels it, as a player would.
+- **Attacks between E♭3 and B3 are gentler:** at ff they now take about as long as the real horn's.
+- **PR 3's low notes "an octave low" when bent down** were the measurement, on F2: there is nothing
+  between its harmonics. B1 at ff does get rough 2 semitones down. For PR 6.
+- The research's settings live on in `tests/research_rules.h`, to keep holding the engine to
+  `tests/reference/notes.csv`.

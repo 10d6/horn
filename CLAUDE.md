@@ -17,6 +17,9 @@ to achieve, and what is already known. Update it in every PR.
 - `tests/model_test.cpp` holds it to the research model. Where a later PR
   improves on the research (PR 4 on), change the limit or the reference on
   purpose and say so, rather than loosening it.
+- `src/model/Range.h` (the player's settings over the range) is generated too, by
+  `tools/fit_range.py` from `tools/range.json`. After changing the lips, bore or bell, run its
+  `write` (tunes every note), then `show`.
 - `build/horn_play` plays the model alone: `horn_play out.f32 44100 "53:1 65:2"`.
 - `src/model/Tables.h` and `tests/reference/` are generated. Never edit them:
   change `tools/tables.py` and run it. It needs a checkout of

@@ -1695,7 +1695,7 @@ inline constexpr Response kBell[43][kBellPoints] = {
 },
 };
 
-// Settings for the lips, breath and opening at pp, mf and ff. PR 4 replaces the two sets with one.
+// The research's settings for the lips, breath and opening at pp, mf and ff. Only the tests use them: the horn plays Range.h.
 inline constexpr int kLastLowNote = 59;   // LowRule up to here, HighRule above
 
 // With x = resonance / 131 Hz.

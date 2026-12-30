@@ -72,9 +72,15 @@ inline double handDriftFor(int place, int midi, double loudness) {
 }
 
 // Stopped notes are blown this much harder than open ones, and the lips held as much
-// further apart. At ff the wave in the mouthpiece then climbs by 35 to 40 MPa/s, as
-// measured on a stopped horn (Ebihara & Yoshikawa 2013: about 40).
-inline constexpr double kStoppedBlow = 2;
+// further apart: twice at ff. The wave in the mouthpiece then climbs by 35 to 40 MPa/s, as
+// measured on a stopped horn (Ebihara & Yoshikawa 2013: about 40). Softer notes need less
+// (that is judgement), or they sound like loud ones. The lowest burst as they start if they
+// are overblown, so they get none.
+inline double stoppedBlow(int midi, double loudness) {
+  return std::exp2((0.5 + 0.25 * std::clamp(loudness, 0.0, 2.0)) * std::clamp((midi - 46) / 4.0, 0.0, 1.0));
+}
+// Their tongue, against an open note's: with the same, they speak a third sooner.
+inline constexpr double kStoppedTongue = 0.6;
 inline constexpr double kHalfTighter = 100;   // cents of the lips' frequency, at ff
 
 // How far off it would be with its tube stretched to another pitch, `semitones` away: cents.

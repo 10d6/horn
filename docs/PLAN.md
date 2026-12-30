@@ -43,6 +43,7 @@ to instrument-research.
 | PR 6 | "That works" | | |
 | PR 7 | Vibrato "sounds close", but the technique is with the embouchure. Slides sound like a horn, but one associates them with a trombone | The vibrato was the tube's length and a little loudness, with the lips following. The slide stretched one tube: a trombone's way | PR 8: both made by the lips |
 | PR 8 | "Sounds good!" | | |
+| PR 9, first version | Stopped notes "aren't that loud but they have the quality of the horn being played loud" as they start; is that expected? | Partly: stopped horn is buzzy even when soft. But at mf a stopped note was as brilliant as an open one at ff, spoke in 56 ms instead of 80, and A2 burst by 33 dB for 0.3 s | Less extra breath below ff, a lighter tongue, none extra on the lowest |
 
 ## Known before starting
 
@@ -210,7 +211,7 @@ numbers only, not by ear.
   stopped resonances are 98, 144, 187, 234, 279, 327, 374 and 420 Hz; they give 95, 141, 185, 231, 277, 322, 366 and 411. Nothing was fitted.
   Stopped notes come out 1.1 to 1.3 semitones up on the F side from the 4th harmonic on, 1.4 to 1.8 on the B♭ side: why players stop on the F side.
 - **The metallic edge comes by itself, if the player blows hard enough.** This plan expected it not to. With the open horn's settings a stopped note
-  is dull. With twice the breath and lips twice as far apart, the mouthpiece pressure at ff climbs by 34 to 39 MPa/s (medians, middle and high notes; they measured
+  is dull. With twice the breath and lips twice as far apart (at ff; 1.7 times at mf and 1.4 at pp, by judgement, and not below A♯2), the mouthpiece pressure at ff climbs by 34 to 39 MPa/s (medians, middle and high notes; they measured
   about 40), the wave steepens into a shock on the way, and the harmonics run to 16 kHz.
 - **One round hole whistles at 7 kHz.** Ten uneven 2 mm gaps, as between fingers, leave the resonances alone, don't whistle, and give a peak near
   3 kHz with a dip near 2: both are in Meyer's measured stopped F4.
@@ -219,6 +220,7 @@ numbers only, not by ear.
 - **Every stopped note has its own fingering** (`tools/hand.py`), so the key you play is the pitch you hear. The horn goes over to it as the hand passes 75 %.
 - **B1 to E2 don't stop.** Up to C♯2 they don't sound, and D2 and E2 aren't reliable. The hand goes only halfway there.
 - **Half-stopped, F♯3 to B3 fell off their resonance at ff.** Easing off made it worse; lips 100 cents tighter cured it.
-- **Opening the bell flares,** by 8 dB (median), up to 17, unless the player eases off first. Now 1 dB. Slurs from stopped to open can still flare by up to 11 dB.
-- **Of 3,492 slurs, glides and bends with the hand in, 8 missed,** mostly to or from F5. `tests/model_test.cpp` has a smaller set.
+- **Opening the bell flares,** by 8 dB (median), up to 17, unless the player eases off first. Now 1 dB. Slurs from stopped to open can still flare by up to 8 dB.
+- **Of 3,492 slurs, glides and bends with the hand in, 7 missed,** mostly to or from F5. `tests/model_test.cpp` has a smaller set.
 - **Start-up** would have tripled with the filters for two more hands (49 to 146 ms); writing out the filter design's arithmetic brought it to 77.
+- **Stopped attacks** need 0.6 of the open tongue to speak as gently. Low stopped notes slip with lips even 60 cents tighter, and burst if overblown.

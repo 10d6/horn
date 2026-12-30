@@ -91,9 +91,11 @@ const Bore& Horn::bore(int tube) const {
 Hold Horn::holdOn(int tube) const {
   Hold h = holdFor(bore(tube), loudness, ratios[tube]);
   if (stopped[tube] && !easing) {   // blown harder, through lips as much further apart: that gives the metallic edge
-    h.breath *= kStoppedBlow;
-    h.opening *= kStoppedBlow;
-    h.rest *= kStoppedBlow;
+    const double blow = stoppedBlow(fingerings[tube] + kLowestNote, loudness);
+    h.breath *= blow;
+    h.opening *= blow;
+    h.rest *= blow;
+    h.buzz *= kStoppedTongue;
   } else if (halves[tube] > 0 && loudness > 1) {
     // Half-stopped, the resonances are weaker, and loud notes from F#3 to B3 fall off them. Tighter lips hold on.
     h.lipHz *= std::exp2(kHalfTighter / 1200 * halves[tube] * std::min(loudness - 1, 1.0) * std::clamp((72 - kLowestNote - fingerings[tube]) / 6.0, 0.0, 1.0));
@@ -233,7 +235,7 @@ void Horn::refinger(int frames) {
     ratios[next] = ratioOf(next);
     lips.tune(next, bore(next), ratios[next]);
     const bool closes = !stopped[lips.current()] && stopped[next];
-    lips.goOver(next, samples, closes ? kStoppedBlow : 1);   // it is about to be blown harder
+    lips.goOver(next, samples, closes ? stoppedBlow(fingerings[next] + kLowestNote, loudness) : 1);   // it is about to be blown harder
     note.moveTo(holdOn(next), samples);
     easing = false;
     next = -1;

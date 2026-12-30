@@ -502,6 +502,28 @@ static void hands(const horn::Filters& f) {
           if (dip < -24) fail("hand to %d on %d by %d: the sound drops by %.0f dB", 1 - way, midi, by, -dip);
           if (up > 11) fail("hand to %d on %d by %d: a flare of %.0f dB", 1 - way, midi, by, up);
         }
+  // Stopped notes start as gently as open ones: no sooner, and without a burst of highs.
+  double burst = -99;
+  for (int midi = 41; midi <= horn::kHighestNote; midi += 2)
+    for (int loud = 0; loud < 3; ++loud) {
+      h->prepare(f);
+      h->setHand(1);
+      h->start(midi, loud);
+      Sound s;
+      s.rate = f.rate;
+      run(s, loud, midi, 0.8);
+      Sound highs = s;
+      for (int pass = 0; pass < 3; ++pass)
+        for (std::size_t i = highs.x.size() - 1; i > 0; --i) highs.x[i] -= 0.9f * highs.x[i - 1];
+      const double w = std::max(0.012, 2 * std::exp2((69 - midi) / 12.0) / 440), steady = rms(highs, 0.55, 0.75), level = rms(s, 0.55, 0.75);
+      double most = 0;
+      for (double t = 0.01; t < 0.4; t += 0.005) most = std::max(most, rms(highs, t, t + w));
+      const double up = 20 * std::log10(most / steady);
+      burst = std::max(burst, up);
+      if (up > 12) fail("stopped %d at loudness %d starts with a burst of highs, %.0f dB", midi, loud, up);
+      if (rms(s, 0.01, 0.01 + w) > 0.7 * level) fail("stopped %d at loudness %d starts at once%s", midi, loud, "");
+    }
+  std::printf("stopped notes start with at most %.0f dB more highs than they keep\n", burst);
   std::printf("hand    worst: %.0f cents off; %d moves: %.0f dB hole, %.0f dB flare\n", off, count, hole, flare);
 }
 

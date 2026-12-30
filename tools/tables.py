@@ -23,6 +23,8 @@ HARMONICS = 16
 TRACES = ((35, "ff"), (46, "mf"), (57, "ff"), (60, "pp"), (65, "mf"), (77, "ff"))
 TRACE_STEP, TRACE_LENGTH = 97, .4      # every 97th sample at 176.4 kHz (prime, so it doesn't lock to a pitch), seconds
 MAX_MODES = 24
+MOUTH_STEP, MOUTH_POINTS = 100, 66     # Hz, from 0: the mouthpiece's responses are smooth
+BELL_HZ = [10. * i for i in range(2, 21)] + [20. * i for i in range(11, 26)] + [round(500 * 13 ** (i / 26)) for i in range(1, 27)]   # to 6.5 kHz, as far as the bore model goes
 
 
 def research(path):
@@ -33,11 +35,13 @@ def research(path):
 
 def note(job):
     """One semitone: its bore, and what it plays at each loudness."""
+    import numpy as np
     path, midi, trim = job
     W = research(path); L = W.L
     side, k = W.fkey(midi, trim); L.init((side,)); G = L._G[side]
     bore = dict(midi=midi, side=W.FULL[midi][0], harmonic=W.FULL[midi][1], valves=W.FULL[midi][2], trim=trim,
                 hz=float(G["fn"][k]), steepen=float(G["K"]),
+                bell=[complex(np.interp(f, G["f"], G["T"].real), np.interp(f, G["f"], G["T"].imag)) for f in BELL_HZ],
                 modes=[(float(s.real), float(s.imag), float(c.real), float(c.imag)) for s, c in zip(G["S"], G["C"])])
     lo, hi = (-90, 200) if midi <= W.SPLIT else (-60, 130)
     rows, traces = [], {}
@@ -51,6 +55,14 @@ def note(job):
             n = int(TRACE_LENGTH * L.FS)
             traces[midi, d] = (p[:n:TRACE_STEP], h[:n:TRACE_STEP])
     return bore, rows, traces
+
+
+def mouthpiece(W):
+    """The wave leaving the mouthpiece into the tube, per unit pressure and per unit flow at the lips."""
+    import numpy as np
+    hb = W.hb; A = W.L.st.A; f = np.maximum(MOUTH_STEP * np.arange(MOUTH_POINTS), 1.)
+    a, b, c, d = hb.chain(f, hb.MOUTHPIECE, A); Z0 = A["rho"] * A["c"] / (np.pi * (hb.D_MIN / 2) ** 2)
+    return (d - Z0 * c) / 2, (Z0 * a - b) / 2
 
 
 def header(bores, W, commit):
@@ -72,6 +84,17 @@ def header(bores, W, commit):
         o.append(f"  {{{b['midi']}, {'true' if b['side'] == 'Bb' else 'false'}, {b['harmonic']}, {b['valves']}, {g(b['trim'])}, {g(b['hz'])}, {g(b['steepen'])}, {len(b['modes'])}, {{")
         o += ["    {" + ", ".join(g(x) for x in m) + "}," for m in b["modes"]]
         o.append("  }},")
+    pair = lambda z: "{%.7g, %.7g}" % (z.real, z.imag)
+    fill = lambda z, n=5: ["  " + ", ".join(pair(x) for x in z[i:i + n]) + "," for i in range(0, len(z), n)]
+    P, U = mouthpiece(W)
+    o += ["};", "", "struct Response { double re, im; };", "",
+          "// The wave that leaves the mouthpiece for the tube, from the pressure (Pa per Pa) and the flow (Pa per m3/s) at the lips.",
+          f"inline constexpr double kMouthpieceStepHz = {MOUTH_STEP};   // from 0 Hz", f"inline constexpr int kMouthpiecePoints = {MOUTH_POINTS};",
+          "inline constexpr Response kWaveFromPressure[kMouthpiecePoints] = {"] + fill(P) + ["};", "inline constexpr Response kWaveFromFlow[kMouthpiecePoints] = {"] + fill(U)
+    o += ["};", "", "// That wave to the pressure at 1.5 m, for each of kBores, without the travel time: the tube's losses, the hand and the bell.",
+          f"inline constexpr int kBellPoints = {len(BELL_HZ)};", "inline constexpr double kBellHz[kBellPoints] = {" + ", ".join(g(x) for x in BELL_HZ) + "};",
+          f"inline constexpr Response kBell[{len(bores)}][kBellPoints] = {{"]
+    for b in bores: o += ["{"] + fill(b["bell"]) + ["},"]
     o += ["};", "", "// Settings for the lips, breath and opening at pp, mf and ff. PR 4 replaces the two sets with one.",
           f"inline constexpr int kLastLowNote = {W.SPLIT};   // LowRule up to here, HighRule above", "",
           "// With x = resonance / 131 Hz.", "struct LowRule {",

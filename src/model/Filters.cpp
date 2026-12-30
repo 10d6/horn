@@ -1,6 +1,7 @@
 #include "Filters.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <complex>
 
@@ -101,6 +102,32 @@ std::vector<Complex> tone(double rate, int bins) {
 }
 
 }  // namespace
+
+const Filters& Filters::at(double sampleRate) {
+  struct Kept {
+    Filters filters;
+    Kept* next = nullptr;
+  };
+  // A list that only grows. A lock would do, but the browser build has none.
+  struct List {
+    std::atomic<Kept*> first{nullptr};
+    ~List() {
+      for (Kept* k = first; k;) { Kept* next = k->next; delete k; k = next; }
+    }
+    const Filters* find(double rate) const {
+      for (const Kept* k = first; k; k = k->next)
+        if (k->filters.rate == rate) return &k->filters;
+      return nullptr;
+    }
+  };
+  static List list;
+  if (const Filters* f = list.find(sampleRate)) return *f;
+  Kept* made = new Kept;
+  made->filters.prepare(sampleRate);
+  made->next = list.first;
+  while (!list.first.compare_exchange_weak(made->next, made)) {}   // two threads may both add a rate: harmless
+  return made->filters;
+}
 
 void Filters::prepare(double sampleRate) {
   if (sampleRate == rate) return;

@@ -1,10 +1,14 @@
 // Plays the horn model on its own, for tests and measurements:
 //
-//   horn_play OUT.f32 RATE "35:2 41:1:1.5 60:0.5" [GAP]     notes as midi:loudness[:seconds]
+//   horn_play OUT.f32 RATE "35:2 41:1:1.5 60:0.5" [name=value ...]     notes as midi:loudness[:seconds]
+//       gap=.05 stop=.2 tail=.4 (seconds), attack=.5 settling=0 speed=1 spread=0 wander=0 grain=0 (Player.h), seed=1,
+//       to=L: the loudness moves to L over each note; tune=0 and bend=0: semitones off the note, from the start and
+//       added over each note
 //   horn_play --lips OUT.f64 MIDI LOUDNESS SECONDS          mouthpiece pressure and lip opening, in turn, at 176.4 kHz
 //
 // Loudness: 0 pp, 1 mf, 2 ff. The output is pressure in Pa at 1.5 m.
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -36,7 +40,21 @@ int main(int argc, char** argv) {
     return 0;
   }
   if (argc < 4) { std::puts("see the top of tools/play.cpp"); return 2; }
-  const double rate = std::atof(argv[2]), gap = argc > 4 ? std::atof(argv[4]) : 0.05;
+  const double rate = std::atof(argv[2]), nothing = -1e9;
+  const auto option = [&](const char* name, double otherwise) {
+    for (int i = 4; i < argc; ++i)
+      if (!std::strncmp(argv[i], name, std::strlen(name)) && argv[i][std::strlen(name)] == '=') return std::atof(argv[i] + std::strlen(name) + 1);
+    return otherwise;
+  };
+  const double gap = option("gap", 0.05), stop = option("stop", horn::Note::kDefaultStop), tail = option("tail", 0.4), to = option("to", nothing), tune = option("tune", 0), bend = option("bend", 0);
+  horn::Style style;
+  style.attack = option("attack", 0.5);
+  style.settling = option("settling", 0);
+  style.speed = option("speed", 1);
+  style.spread = option("spread", 0);
+  style.wander = option("wander", 0);
+  style.grain = option("grain", 0);
+  auto seed = static_cast<std::uint32_t>(option("seed", 1));
   const auto t0 = std::chrono::steady_clock::now();
   auto filters = std::make_unique<horn::Filters>();
   filters->prepare(rate);
@@ -50,10 +68,11 @@ int main(int argc, char** argv) {
     double loudness = 1, seconds = 1.2;
     std::sscanf(n.c_str(), "%d:%lf:%lf", &midi, &loudness, &seconds);
     player->reset();
-    player->start(midi, loudness);
-    const int total = static_cast<int>((seconds + 0.25) * rate), off = static_cast<int>(seconds * rate);
+    player->start(midi, loudness, std::exp2(tune / 12), style, seed++);
+    const int total = static_cast<int>((seconds + tail) * rate), off = static_cast<int>(seconds * rate);
     for (int i = 0; i < total; i += horn::Horn::kMaxFrames) {
-      if (i >= off && player->blowing()) player->stop();
+      if (i >= off && player->blowing()) player->stop(stop);
+      if (i < off) player->set(loudness + (to == nothing ? 0 : (to - loudness) * i / off), std::exp2((tune + bend * i / off) / 12), horn::Horn::kMaxFrames);
       float block[horn::Horn::kMaxFrames];
       player->render(block, horn::Horn::kMaxFrames);
       all.insert(all.end(), block, block + horn::Horn::kMaxFrames);

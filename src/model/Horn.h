@@ -72,10 +72,17 @@ class Horn {
   void prepare(const Filters& filters);
   void reset();
 
-  // From silence. midi: kLowestNote to kHighestNote. loudness: 0 pp, 1 mf, 2 ff.
-  void start(int midi, double loudness);
-  void stop(double seconds = 0.07) { note.stop(seconds); }
+  // From silence. midi, the fingering: kLowestNote to kHighestNote. loudness: 0 pp, 1 mf,
+  // 2 ff. ratio: how far the pitch is from that note in equal temperament at A = 440.
+  void start(int midi, double loudness, double ratio = 1, const Style& style = {}, std::uint32_t seed = 1);
+  // While it sounds. The change is spread over the next `frames`.
+  void set(double loudness, double ratio, int frames);
+  void setUnsteadiness(double wanderCents, double grainCents) { note.setUnsteadiness(wanderCents, grainCents); }
+  void stop(double seconds = Note::kDefaultStop) { note.stop(seconds); }
+  static constexpr double kMaxBend = 1.26;   // about 4 semitones either way
   bool blowing() const { return note.blowing(); }
+  // False once a stopped note has rung out, and before the first.
+  bool sounding() const { return alive; }
 
   // Pressure at 1.5 m, Pa. frames <= kMaxFrames.
   void render(float* out, int frames);
@@ -86,6 +93,9 @@ class Horn {
  private:
   const Filters* filters = nullptr;
   int fingering = 0;
+  double loudness = 0, ratio = 1;
+  bool alive = false;
+  int quietFrames = 0;
   Lips lips;
   Note note;
   Steepening steepening;

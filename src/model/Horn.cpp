@@ -5,6 +5,8 @@
 
 namespace horn {
 
+static constexpr float kSilence = 1e-4f;   // Pa: 14 dB SPL
+
 void Steepening::process(float* wave, int n) {
   float in[kMaxBlock + 2], out[kMaxBlock];
   std::copy(wave, wave + n, in + 2);
@@ -41,15 +43,30 @@ void Horn::reset() {
   smoothed.clear();
   steep.clear();
   steepening.clear();
+  alive = false;
 }
 
-void Horn::start(int midi, double loudness) {
+void Horn::start(int midi, double howLoud, double tuning, const Style& style, std::uint32_t seed) {
   fingering = std::clamp(midi, kLowestNote, kHighestNote) - kLowestNote;
   const Bore& bore = kBores[fingering];
-  lips.setBore(bore);
+  loudness = howLoud;
+  ratio = std::clamp(tuning, 1 / kMaxBend, kMaxBend);
+  lips.setBore(bore, ratio);
   steepening.set(bore.steepening, filters->rate * filters->oversampling);
-  note.start(holdFor(bore, loudness));
+  note.start(holdFor(bore, loudness, ratio), style, seed);
   lips.rest(note.now());
+  alive = true;
+  quietFrames = 0;
+}
+
+void Horn::set(double howLoud, double tuning, int frames) {
+  tuning = std::clamp(tuning, 1 / kMaxBend, kMaxBend);
+  if (howLoud == loudness && tuning == ratio) return;
+  const Bore& bore = kBores[fingering];
+  if (tuning != ratio) lips.setBore(bore, tuning);
+  loudness = howLoud;
+  ratio = tuning;
+  note.moveTo(holdFor(bore, loudness, ratio), frames * filters->oversampling);
 }
 
 void Horn::render(float* out, int frames) {
@@ -72,6 +89,11 @@ void Horn::render(float* out, int frames) {
     steep.push(fast.through(filters->down));
     out[i] = steep.through(filters->bell[fingering]);
   }
+  // Rung out: the breath has stopped and nothing has come for longer than the filters' delay.
+  float peak = 0;
+  for (int i = 0; i < frames; ++i) peak = std::max(peak, std::abs(out[i]));
+  quietFrames = !note.blowing() && peak < kSilence ? quietFrames + frames : 0;
+  if (quietFrames > 0.02 * filters->rate) alive = false;
 }
 
 int Horn::latency() const {

@@ -16,6 +16,11 @@ struct Filter {
 struct Filters {
   void prepare(double sampleRate);   // allocates
 
+  // The filters for a rate, built the first time it is asked for (tens of ms)
+  // and shared by every horn in the process from then on. From any thread, but
+  // not the audio thread.
+  static const Filters& at(double sampleRate);
+
   double rate = 0;        // the output's sample rate
   int oversampling = 4;   // the lips and the steepening run this much faster
 

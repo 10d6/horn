@@ -12,6 +12,8 @@
 //   blocks   the output doesn't depend on how it is asked for
 //   slurs    up and down by up to an octave: they arrive, without a hole or a bump
 //   bends    slides of up to an octave, through changes of fingering: in tune, unbroken
+//   glides   from key to key through the natural notes between: in tune at the end, unbroken
+//   vibrato  made by the lips: as deep as asked, and the loudness swings little
 //   steady   soft notes hold their level with settling, wander and grain at their defaults
 //   ear      it can tell the wanted note from the harmonics beside it
 //   playing  attacks, loudness and pitch moved while a note sounds, chance, clean endings
@@ -26,6 +28,7 @@
 #include <string>
 #include <vector>
 
+#include "../src/model/Glissando.h"
 #include "../src/model/Horn.h"
 #include "research_rules.h"
 
@@ -331,6 +334,100 @@ static void bends(const horn::Filters& f) {
   std::printf("bends   %d, worst: %.0f cents off, %.0f dB hole\n", count, off, hole);
 }
 
+// (Built with -DEVERY=1 it tries every pair of notes up to two octaves apart.)
+#ifndef EVERY
+#define EVERY 0
+#endif
+static void glides(const horn::Filters& f) {
+  auto h = std::make_unique<horn::Horn>();
+  int count = 0, notes = 0;
+  double off = 0, hole = 0, bump = 0;
+  for (int from = horn::kLowestNote; from <= horn::kHighestNote; from += EVERY ? 1 : 3)
+    for (int by = EVERY ? -24 : -19; by <= (EVERY ? 24 : 19); by += EVERY ? 1 : 6)
+      for (double over : {0.1, 0.3, 1.0})
+        for (int loud = EVERY ? 0 : count % 3, first = loud; loud < (EVERY ? 3 : first + 1); ++loud) {
+          const int to = from + by;
+          if (by == 0 || to < horn::kLowestNote || to > horn::kHighestNote) continue;
+          h->prepare(f);
+          h->start(from, loud);
+          horn::Glissando g;
+          g.start(from, to, false);
+          Sound s;
+          s.rate = f.rate;
+          float block[horn::Horn::kMaxFrames];
+          const double dt = horn::Horn::kMaxFrames / f.rate;
+          for (double t = 0; t < over + 1; t += dt) {
+            if (g.advance(from + by * std::clamp((t - 0.45) / over, 0.0, 1.0), dt)) h->slur(g.note(), loud, 0.02), ++notes;
+            else h->set(loud, g.note(), horn::Horn::kMaxFrames);
+            h->render(block, horn::Horn::kMaxFrames);
+            s.x.insert(s.x.end(), block, block + horn::Horn::kMaxFrames);
+          }
+          ++count;
+          const double cents = centsOff(s, 440 * std::exp2((to - 69) / 12.0), over + 0.85);
+          off = std::max(off, std::abs(cents));
+          if (!(std::abs(cents) < 30)) fail("glide from %d by %d in %.1f s at loudness %d ends %.0f cents off", from, by, over, loud, cents);
+          const double w = std::max(0.015, 2.5 * std::exp2((69 - std::min(from, to)) / 12.0) / 440), before = rms(s, 0.38, 0.44), after = rms(s, over + 0.8, over + 0.98);
+          double least = 1e9, most = 0;
+          for (double t = 0.45; t < over + 0.7; t += 0.005) { const double e = rms(s, t, t + w); least = std::min(least, e); most = std::max(most, e); }
+          const double dip = 20 * std::log10(least / std::min(before, after)), up = 20 * std::log10(most / std::max(before, after));
+          hole = std::min(hole, dip);
+          bump = std::max(bump, up);
+          if (dip < -24) fail("glide from %d by %d in %.1f s at loudness %d: the sound drops by %.0f dB", from, by, over, loud, -dip);
+          if (up > 10) fail("glide from %d by %d in %.1f s at loudness %d: a bump of %.0f dB", from, by, over, loud, up);
+        }
+  std::printf("glides  %d (%d steps), worst: %.0f cents off, %.0f dB hole, %.0f dB bump\n", count, notes, off, hole, bump);
+}
+
+// How far something swings at `hz`, each way.
+static double swingOf(const std::vector<double>& x, double dt, double hz) {
+  std::complex<double> sum = 0;
+  double mean = 0;
+  for (double v : x) mean += v / static_cast<double>(x.size());
+  for (std::size_t i = 0; i < x.size(); ++i) sum += (x[i] - mean) * std::polar(1.0, -2 * horn::kPi * hz * static_cast<double>(i) * dt);
+  return 2 * std::abs(sum) / static_cast<double>(x.size());
+}
+
+static void vibratos(const horn::Filters& f) {
+  auto h = std::make_unique<horn::Horn>();
+  double least = 1e9, most = 0, loudest = 0;
+  for (int midi = horn::kLowestNote; midi <= horn::kHighestNote; ++midi)
+    for (int loud = 0; loud < 3; ++loud) {
+      h->prepare(f);
+      h->start(midi, loud);
+      Sound s;
+      s.rate = f.rate;
+      float block[horn::Horn::kMaxFrames];
+      for (double t = 0; t < 1.7; t += horn::Horn::kMaxFrames / f.rate) {
+        h->pull(20 * std::sin(2 * horn::kPi * 5 * t), horn::Horn::kMaxFrames);
+        h->render(block, horn::Horn::kMaxFrames);
+        s.x.insert(s.x.end(), block, block + horn::Horn::kMaxFrames);
+      }
+      // A second of it: its pitch by the phase of the first harmonic, and its level, every 5 ms.
+      const double hz = 440 * std::exp2((midi - 69) / 12.0), w = 4 / hz, dt = 0.005;
+      std::vector<double> cents, level;
+      double was = 0;
+      for (int i = 0; i <= 200; ++i) {
+        const double t = 0.55 + i * dt;
+        std::complex<double> sum = 0;
+        const int a = static_cast<int>(t * f.rate), n = static_cast<int>(w * f.rate);
+        for (int k = 0; k < n; ++k) sum += static_cast<double>(s.x[static_cast<std::size_t>(a + k)]) * (1 - std::cos(2 * horn::kPi * k / n)) * std::polar(1.0, -2 * horn::kPi * hz * (a + k) / f.rate);
+        const double phase = std::arg(sum), turned = std::remainder(phase - was, 2 * horn::kPi);
+        if (i > 0) {
+          cents.push_back(1200 / std::log(2.0) * turned / (2 * horn::kPi * dt * hz));
+          level.push_back(20 * std::log10(rms(s, t, t + w)));
+        }
+        was = phase;
+      }
+      const double c = swingOf(cents, dt, 5), l = swingOf(level, dt, 5);
+      least = std::min(least, c);
+      most = std::max(most, c);
+      loudest = std::max(loudest, l);
+      if (c < 12 || c > 28) fail("vibrato on %d at loudness %d: %.0f cents for 20", midi, loud, c);
+      if (l > 4.5) fail("vibrato on %d at loudness %d: the level swings by %.1f dB", midi, loud, l);
+    }
+  std::printf("vibrato 20 cents asked: %.0f to %.0f, level %.1f dB at most\n", least, most, loudest);
+}
+
 // A soft note can be had by holding the lips at the very edge of sounding, but then
 // the player's own unsteadiness makes it come and go.
 static void steady(const horn::Filters& f) {
@@ -459,6 +556,8 @@ int main(int argc, char** argv) {
   range(*filters, reference);
   slurs(*filters);
   bends(*filters);
+  glides(*filters);
+  vibratos(*filters);
   steady(*filters);
   ear();
   playing(*filters);

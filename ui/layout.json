@@ -10,7 +10,7 @@
       { "param": "release", "info": "How long the breath takes to stop. A real player's notes end like about 0.2 to 0.3 s." }
     ] },
     { "title": "Vibrato", "controls": [
-      { "param": "vib.depth", "label": "Depth", "info": "How far the pitch swings each way. Orchestral horn players mostly play without; soloists use about 10 to 25 cents." },
+      { "param": "vib.depth", "label": "Depth", "info": "How far the lips pull the pitch each way, tightening and loosening. High notes reach about 25 cents, low ones more. Orchestral horn players mostly play without." },
       { "param": "vib.touch", "label": "Aftertouch", "info": "How much more pressing into a held key adds." },
       { "param": "vib.rate", "label": "Rate" },
       { "param": "vib.delay", "label": "Delay", "info": "How long a tongued note is held before the vibrato grows. It goes on through a slur." }

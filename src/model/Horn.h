@@ -85,6 +85,11 @@ class Horn {
   void set(double loudness, double pitch, int frames);
   // On to another note without the tongue: the lips and the tube both move, over `seconds`.
   void slur(double pitch, double loudness, double seconds);
+  // The lips tighter or looser by `cents` of their own, with the tube left alone: how a
+  // player makes vibrato. pull() of the note's pitch is `cents` of pitch, up to pullReach().
+  void setEmbouchure(double cents, int frames) { note.setEmbouchure(cents, frames * filters->oversampling); }
+  void pull(double cents, int frames);
+  double pullReach() const;
   void setUnsteadiness(double wanderCents, double grainCents) { note.setUnsteadiness(wanderCents, grainCents); }
   void stop(double seconds = Note::kDefaultStop) { note.stop(seconds); }
   bool blowing() const { return note.blowing(); }

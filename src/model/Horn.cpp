@@ -139,6 +139,15 @@ void Horn::set(double howLoud, double wanted, int frames) {
   note.moveTo(holdFor(kBores[fingerings[tube]], loudness, ratios[tube]), frames * filters->oversampling);
 }
 
+double Horn::pullReach() const {
+  const int i = fingerings[lips.current()];
+  return leanLimit(i + kLowestNote) * kLean[i];
+}
+void Horn::pull(double cents, int frames) {
+  const double reach = pullReach();
+  setEmbouchure(std::clamp(cents, -reach, reach) / kLean[fingerings[lips.current()]], frames);
+}
+
 // A tube can be stretched a long way, but the further, the less it sounds like
 // the note. Past kStretch the horn goes over to a nearer fingering, unheard.
 void Horn::refinger(int frames) {

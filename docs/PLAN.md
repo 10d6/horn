@@ -7,16 +7,16 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 
 | PR | What | Done when |
 |---|---|---|
-| **1. Identity, tables, references** (this one) | `synth.json`; every fingering's bore, slide and lip settings as C++ tables; what the research model plays, as numbers | The tables regenerate identically; CI passes |
-| **2. The horn in C++** | Lips, bore, steepening, bell and tone correction in `src/model/`, without synthkit | All 129 notes sound and match `tests/reference/` within limits set there |
-| **3. First playable horn** | Separate notes, B1–F5, with releases. Velocity sets the attack; breath (CC 2), expression (CC 11) or a knob sets the loudness. Settling, wander and grain as controls | It plays in the preview; every note stops. *Listening* |
+| **1. Identity, tables, references** (done) | `synth.json`; every fingering's bore, slide and lip settings as C++ tables; what the research model plays, as numbers | The tables regenerate identically; CI passes |
+| **2. The horn in C++** (this one) | Lips, bore, steepening, bell and tone correction in `src/model/`, without synthkit | All 129 notes sound and match `tests/reference/` within limits set there |
+| **3. First playable horn** | Separate notes, B1–F5, with releases. Velocity sets the attack; breath (CC 2), expression (CC 11) or a knob sets the loudness. Settling, wander and grain as controls. The release's burst of noise (below) | It plays in the preview; every note stops. *Listening* |
 | **4. One set of rules across C4** | Replaces `kLow` and `kHigh`. Gentler loud starts at E♭3–B3; steadier pitch on low notes | No audible step in a chromatic scale at any loudness. *Listening* |
 | **5. Slurs and legato** | Crossfade bores while the lips keep moving: lip slurs, valve slurs, changes of side. Low leaps first | Every slur up to an octave lands, at every loudness. *Listening* |
 | **6. Bend, vibrato, glide, tunings** | Bore and lips move together | Notes stay in tune and don't jump to a neighbouring harmonic |
 | **7. Hand-stopping** | A continuous hand, open to stopped, on the smaller hand of KB §6.6 | The stopped note sits about a semitone up and sounds stopped. The least certain PR: the model won't give the metallic edge by itself |
 | **8. Room and placement** | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room | |
 | **9. Page, presets, section** | Final layout; solo and section presets; articulation keyswitches. In Poly each voice is another player, slightly different | |
-| **10. Performance and v0.1.0** | Worst case in the browser; the voice limit; Ableton Live 11 | Tagged release |
+| **10. Performance and v0.1.0** | Worst case in the browser; the voice limit; SIMD or not; Ableton Live 11 | Tagged release |
 
 Gaps found in synthkit become small PRs there. What is learned here goes back
 to instrument-research.
@@ -46,9 +46,8 @@ numbers only, not by ear.
   and none got quieter or duller on the way up. At C4 the first step above pp is 10 dB: PR 4.
 - **The outgoing wave.** The research filters mouthpiece pressure by a response
   that rings for ≈ 120 ms. Pressure *and* flow at the lips, taken through the
-  mouthpiece's own matrix, give the same wave directly: identical below 1.1 kHz,
-  within 4 dB on average above (4 notes tried). That stays right while the bore
-  changes. The tone correction needs refitting for it.
+  mouthpiece's own matrix, give the same wave directly, and stay right while the
+  bore changes. PR 2 does this.
 - **Slurs.** Crossfading two bores while the lip settings glide, over 40 ms:
   35 of 39 slurs reached their note (13 intervals at pp, mf and ff). F2→C3
   never did, nor D4→F4 at ff. Over 15 ms, 32 did: A3→B♭3 and C3→D3 also fail
@@ -56,3 +55,26 @@ numbers only, not by ear.
 - **Slides.** `Tables.h` has slide settings rounded to 0.01 semitone, as
   published. The research's own table was measured before rounding, so its
   pitches differ from `tests/reference/notes.csv` by up to 1 cent.
+
+## Learned in PR 2
+
+- **The lips are the same,** to 2 parts in 10 million, for six notes over 360 ms.
+- **The whole horn is as close to the Iowa horn as the research model,** without
+  refitting the tone correction. Overtone misfit by range and loudness (medians):
+  1.9–4.6 dB, against 2.0–5.1. Against the research model itself, all 129 notes
+  are within 1 dB in level, 3 cents and 3 dB rms over the harmonics. About
+  0.4 dB of the level is a constant.
+- **Steepening makes nearly all the sound above 1 kHz.** Without it, 1–2.5 kHz
+  drops by 7–34 dB. Its 80 steps can each run with one sample of look-ahead
+  and give the research's result exactly. At half the rate it aliases, and
+  with too few steps loud low notes break (a crest at B1 ff moves 51 samples).
+- **The bell filter differs by fingering,** by up to 9 dB in the treble: longer
+  tubes lose more. A slur has to crossfade these too (PR 5).
+- **Cost, one player at 48 kHz:** 25× real time natively, 17× in WebAssembly under
+  Node, 28× with SIMD (one cloud core). Nearly all of it is the lips and the
+  steepening. The delay is 2.8 ms.
+- **"Attack" as time from 3 to 70 % of the level can mislead.** On some notes the
+  tongue's buzz carries the level to about 70 %, where it pauses, so a trace of
+  difference moves the figure by 6–14 periods. Compare the whole build-up.
+- **Notes end with a short burst of noise up to 6 kHz,** in both models. The
+  research never looked at releases. For PR 3.

@@ -6,7 +6,7 @@ the computed bore of a double horn in F and B♭. It is a synth built on
 VST3 / AU plugin.
 
 **Status:** being built. For now it plays a placeholder tone from B1 to F5;
-the horn itself arrives in PRs 2 and 3 of [the plan](docs/PLAN.md).
+the horn itself is in `src/model/` and is wired in by PR 3 of [the plan](docs/PLAN.md).
 
 ## Playing it
 

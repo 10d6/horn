@@ -12,6 +12,12 @@ to achieve, and what is already known. Update it in every PR.
 
 - `src/model/` is the horn: plain C++20, no synthkit, no allocation while
   playing. `src/Synth.cpp` connects it to the kit. One voice is one player.
+  `Horn.h` has the signal path; `Player.h` what the player does; `Lips.h` the
+  oscillation; `Filters` everything linear, shared by all players.
+- `tests/model_test.cpp` holds it to the research model. Where a later PR
+  improves on the research (PR 4 on), change the limit or the reference on
+  purpose and say so, rather than loosening it.
+- `build/horn_play` plays the model alone: `horn_play out.f32 44100 "53:1 65:2"`.
 - `src/model/Tables.h` and `tests/reference/` are generated. Never edit them:
   change `tools/tables.py` and run it. It needs a checkout of
   10d6/instrument-research (private, so CI can't run it):

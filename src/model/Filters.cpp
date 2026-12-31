@@ -80,9 +80,9 @@ Complex bellAt(const Response (&r)[Points], const double (&at)[Points], double h
 
 // What the hand does that the bore model leaves out. By judgement: no recording has been measured.
 // Half-stopped: flesh swallows the highs, which the model lets straight past.
-constexpr TonePoint kHalfTone[] = {{700, 5}, {1500, -3}, {3000, -11}, {6000, -18}};
+constexpr TonePoint kHalfTone[] = {{700, 7}, {1500, -1}, {3000, -9}, {6000, -16}};
 // Stopped: louder all over. How much gets out goes by the size of the gaps, which nobody has measured.
-constexpr TonePoint kStoppedTone[] = {{1000, 9}};
+constexpr TonePoint kStoppedTone[] = {{1000, 12}};
 constexpr TonePoint kNoTone[] = {{1000, 0}};
 
 template <int n>

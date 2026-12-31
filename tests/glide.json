@@ -1,6 +1,7 @@
 {
  "patch": "init",
  "params": {
+  "room.on": 0,
   "glide": 0.4
  },
  "length": 4.0,

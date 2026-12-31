@@ -23,6 +23,15 @@
       { "param": "wander", "info": "Slow unsteadiness of pitch, stronger on the lowest notes." },
       { "param": "grain", "info": "Tiny differences from one cycle to the next, about 3 cents on a real horn. At 0 the horn sounds mechanical." }
     ] },
+    { "title": "Room", "power": "room.on", "controls": [
+      { "param": "room.space" , "type": "menu", "label": "Space" },
+      { "param": "room.amount", "label": "Amount", "size": "large", "info": "How much of the room you hear. At 100% it is as loud as the horn itself." },
+      { "param": "room.facing", "label": "Bell Away", "info": "A horn's bell points behind the player. At 0 you sit behind it, in front of the bell; at 100% you sit in front of the player, and the highs reach you mostly by way of the room." },
+      { "param": "room.decay", "label": "Decay" },
+      { "param": "room.damping", "label": "Damping", "info": "More makes the room darker." },
+      { "param": "room.predelay", "label": "Pre-delay" }
+    ] },
+    { "title": "EQ", "power": "eq.on", "wide": true, "controls": [{ "type": "eq", "prefix": "eq." }] },
     { "kit": "voices" },
     { "kit": "lfo1", "title": "LFO" },
     { "kit": "modMatrix", "wide": true }

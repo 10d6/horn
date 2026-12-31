@@ -87,7 +87,7 @@ cmake -S . -B build -G Ninja && cmake --build build
 ctest --test-dir build -R '^horn_' -E '_check$' --output-on-failure   # the model's own tests
 ./build/horn_render tests/phrase.json --out x.wav
 ./build/horn_render --params
-python3 synthkit/tools/stress.py build/horn_render 300   # random playing: every note must stop (API.md §10; effects' mix at 0)
+python3 synthkit/tools/stress.py build/horn_render 300 room.on=0   # random playing: every note must stop (API.md §10; effects' mix at 0)
 
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web

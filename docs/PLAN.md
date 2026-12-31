@@ -15,8 +15,8 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | **6. Soft high notes** (done) | Added after listening to PR 5: pp goes on being soft above C4 | About 15 dB from pp to ff up to D5, and soft notes hold steady |
 | **7. Bend, vibrato, glide, tunings** (done) | Bore and lips move together: PR 3 has it for scales, A4 and ±2 semitones of bend. Wide bends, glide between fingerings, a vibrato worth having | Notes stay in tune and don't jump to a neighbouring harmonic |
 | **8. The lips' vibrato and glissando** (done) | Added after listening to PR 7: vibrato made by the embouchure, and Glide by way of the natural notes instead of a slide | It sounds like a horn player, not a trombone. *Listening* |
-| **9. Hand-stopping** (this one) | A continuous hand, open to half-stopped to stopped, on the smaller hand of KB §6.6 | A stopped note is in tune, sounds stopped and has the metallic edge. *Listening* |
-| **10. Room and placement** | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room | |
+| **9. Hand-stopping** (done) | A continuous hand, open to half-stopped to stopped, on the smaller hand of KB §6.6 | A stopped note is in tune, sounds stopped and has the metallic edge. *Listening* |
+| **10. Room, placement, level** (this one) | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room. The whole synth louder | Level with other instruments, no clipping; a default room that suits it. *Listening* |
 | **11. Page, presets, section** | Final layout; solo and section presets; articulation keyswitches. In Poly each voice is another player, slightly different | |
 | **12. Performance and v0.1.0** | Worst case in the browser; the voice limit; SIMD or not; Ableton Live 11 | Tagged release |
 
@@ -44,6 +44,7 @@ to instrument-research.
 | PR 7 | Vibrato "sounds close", but the technique is with the embouchure. Slides sound like a horn, but one associates them with a trombone | The vibrato was the tube's length and a little loudness, with the lips following. The slide stretched one tube: a trombone's way | PR 8: both made by the lips |
 | PR 8 | "Sounds good!" | | |
 | PR 9, first version | Stopped notes "aren't that loud but they have the quality of the horn being played loud" as they start; is that expected? | Partly: stopped horn is buzzy even when soft. But at mf a stopped note was as brilliant as an open one at ff, spoke in 56 ms instead of 80, and A2 burst by 33 dB for 0.3 s | Less extra breath below ff, a lighter tongue, none extra on the lowest |
+| PR 9 | "That sounds better!" But the voice is very quiet overall | A line at the default Dynamics was at -22 LUFS, peaks -15.5 dBFS (synthkit's Basic: -19 and -8) | PR 10: 8 dB louder |
 
 ## Known before starting
 
@@ -224,3 +225,14 @@ numbers only, not by ear.
 - **Of 3,492 slurs, glides and bends with the hand in, 7 missed,** mostly to or from F5. `tests/model_test.cpp` has a smaller set.
 - **Start-up** would have tripled with the filters for two more hands (49 to 146 ms); writing out the filter design's arithmetic brought it to 77.
 - **Stopped attacks** need 0.6 of the open tongue to speak as gently. Low stopped notes slip with lips even 60 cents tighter, and burst if overblown.
+
+## Learned in PR 10
+
+- **Level.** The dry default line is now at -14 LUFS, 8 dB up; ff rises by 5.5 (2.5 less, or one loud note would clip), so pp to ff is 13 LU
+  instead of 16. Stopped notes got 3 dB more on top and half-stopped 2. Sounding voices give way by 2 dB for every doubling, as eight players at ff would push
+  the limiter hard. Four at full force still reach it (under 4 dB).
+- **The bell points backwards.** Above 1 kHz the front is over 12 dB below the bell's side (Pätynen & Lokki 2010, who find Meyer's figures). `room.facing`
+  takes up to 12.5 dB off the direct sound's highs, while the room always hears the bell in full. Its default, 30 %, and the hall at about 10 dB under
+  the horn are judgement.
+- **`dsp::Reverb::Settings` needs every field.** Left at zero, the high cut silences it; API.md's example does fill them all.
+- **Scenarios that check a note's end turn the room off,** and so must `stress.py` (`room.on=0`).

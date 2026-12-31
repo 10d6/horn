@@ -1,5 +1,9 @@
 {
  "patch": "init",
+ "params": {
+  "room.on": 0,
+  "vib.touch": 35
+ },
  "length": 4.2,
  "events": [
   {
@@ -92,9 +96,6 @@
    "off": 67
   }
  ],
- "params": {
-  "vib.touch": 35
- },
  "expect": {
   "soundBy": 0.1,
   "silentAfter": 4.0,

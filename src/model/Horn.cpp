@@ -47,6 +47,8 @@ void Horn::prepare(const Filters& f) {
   lips.setRate(fastRate);
   note.setRate(fastRate);
   ear.setRate(f.rate);
+  dulling = static_cast<float>(1 - std::exp(-2 * kPi * 500 / f.rate));
+  evenly = static_cast<float>(std::sqrt(f.rate / 44100));   // the same noise at every rate
   reset();
 }
 
@@ -57,6 +59,7 @@ void Horn::reset() {
   wave.clear();
   smoothed.clear();
   steep.clear();
+  rush.fill(0);
   steepening.clear();
   ear.clear();
   alive = false;
@@ -108,6 +111,8 @@ Hold Horn::holdOn(int tube) const {
     h.opening *= blow;
     h.rest *= blow;
     h.buzz *= kStoppedTongue;
+    h.swell *= kStoppedSwell;
+    h.buzzCentre *= kStoppedSwell;
   } else if (halves[tube] > 0 && loudness > 1) {
     // Half-stopped, the resonances are weaker, and loud notes from F#3 to B3 fall off them. Tighter lips hold on.
     h.lipHz *= std::exp2(kHalfTighter / 1200 * halves[tube] * std::min(loudness - 1, 1.0) * std::clamp((72 - kLowestNote - fingerings[tube]) / 6.0, 0.0, 1.0));
@@ -157,6 +162,8 @@ void Horn::begin(const Hold& hold, const Style& style, std::uint32_t seed) {
   easing = false;
   lips.setBore(bore(lips.current()), ratios[lips.current()]);
   note.start(hold, style, seed);
+  chance.seed(seed ^ 0x5bd1e995u);
+  air = static_cast<float>(style.air);
   lips.rest(note.now());
   for (int t = 0; t < Lips::kTubes; ++t) {
     shares[t] = static_cast<float>(lips.share(t));
@@ -270,6 +277,18 @@ void Horn::refinger(int frames) {
   untilNext = static_cast<int>(kReadyFor * filters->rate);
 }
 
+// The rush of air between the lips, as sound in the mouthpiece (Pa): it comes and goes with the
+// flow in every cycle, and is dark there; the steepening makes it brighter as the horn gets
+// louder. Strength and colour fitted to what lies between the harmonics of the Iowa horn.
+float Horn::blow(float flow, float puff) {
+  if (air <= 0) return 0;
+  constexpr float kStrength = 1.4e9f;
+  rush[0] += dulling * (static_cast<float>(chance.uniform() * 2 - 1) - rush[0]);
+  rush[1] += dulling * (rush[0] - rush[1]);
+  rush[2] += dulling * (rush[1] - rush[2]);
+  return kStrength * air * puff * evenly * flow * flow * rush[2];
+}
+
 void Horn::render(float* out, int frames) {
   const int over = filters->oversampling;
   float block[kMaxFrames * 4];
@@ -281,7 +300,7 @@ void Horn::render(float* out, int frames) {
       flow.push(static_cast<float>(lips.flow));
     }
     listen(static_cast<float>(lips.pressure));
-    wave.push(pressure.through(filters->fromPressure) + flow.through(filters->fromFlow));
+    wave.push(pressure.through(filters->fromPressure) + flow.through(filters->fromFlow) + blow(static_cast<float>(lips.flow), static_cast<float>(note.puff())));
     smoothed.push(wave.through(filters->smooth));
     for (int k = 0; k < over; ++k) block[i * over + k] = smoothed.through(filters->up[static_cast<std::size_t>(k)]);
   }

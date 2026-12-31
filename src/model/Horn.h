@@ -93,6 +93,8 @@ class Horn {
   void setHand(double closed) { hand = std::clamp(closed, 0.0, 1.0); }
   static constexpr double kHalfStopped = 0.6, kStops = 0.75;
   void setUnsteadiness(double wanderCents, double grainCents) { note.setUnsteadiness(wanderCents, grainCents); }
+  // The noise of the breath: 0 none, 1 as on the Iowa horn.
+  void setAir(double amount) { air = static_cast<float>(amount); }
   void stop(double seconds = Note::kDefaultStop) { note.stop(seconds); }
   bool blowing() const { return note.blowing(); }
   // How often this note has been missed and corrected.
@@ -118,6 +120,7 @@ class Horn {
   double ratioOf(int tube) const;
   void hear(double after);
   void listen(float x);
+  float blow(float flow, float puff);
   void refinger(int frames);
 
   const Filters* filters = nullptr;
@@ -144,6 +147,9 @@ class Horn {
   Ear ear;
   int tries = 0;
   Steepening steepening;
+  Random chance;
+  std::array<float, 3> rush{};          // the breath's noise, through three low-passes
+  float air = 0, dulling = 0, evenly = 1;
   History<256> pressure, flow, fast;    // at the fast rate
   History<512> wave;                    // at the output's
   History<16> smoothed;

@@ -1,7 +1,7 @@
 // Plays the horn model on its own, for tests and measurements:
 //
 //   horn_play OUT.f32 RATE "35:2 41:1:1.5 60:0.5" [name=value ...]     notes as midi:loudness[:seconds]
-//       gap=.05 stop=.2 tail=.4 (seconds), attack=.5 settling=0 speed=1 spread=0 wander=0 grain=0 (Player.h), seed=1,
+//       gap=.05 stop=.2 tail=.4 (seconds), attack=.5 settling=0 speed=1 spread=0 wander=0 grain=0 air=0 (Player.h), seed=1,
 //       to=L: the loudness moves to L over each note; tune=0 and bend=0: semitones off the note, from the start and
 //       added over the first `over`=1 seconds of each note
 //   horn_play --lips OUT.f64 MIDI LOUDNESS SECONDS          mouthpiece pressure and lip opening, in turn, at 176.4 kHz
@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
   style.spread = option("spread", 0);
   style.wander = option("wander", 0);
   style.grain = option("grain", 0);
+  style.air = option("air", 0);
   auto seed = static_cast<std::uint32_t>(option("seed", 1));
   const auto t0 = std::chrono::steady_clock::now();
   auto filters = std::make_unique<horn::Filters>();

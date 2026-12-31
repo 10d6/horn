@@ -62,7 +62,7 @@ struct Player : Voice {
 struct FrenchHorn : Synth {
   Param dynamics, velLoudness, attack, velAttack, slur, release, hand, tongue;
   Param vibDepth, vibTouch, vibRate, vibDelay;
-  Param settling, speed, spread, wander, grain, player, loose;
+  Param settling, speed, spread, wander, grain, air, player, loose;
   Param micOn, micAngle, micHeight, micDistance, micWidth, sway, seat;
   Param roomOn, space, amount, decay, damping, predelay;
   Param eqOn, eqHp, eqHpSlope, eqLp, eqLpSlope, eqFreq[dsp::kEqBands], eqGain[dsp::kEqBands], eqQ[dsp::kEqBands];
@@ -84,8 +84,9 @@ struct FrenchHorn : Synth {
     settling = b.add("settle.amount").name("Settling").range(0, 150).def(50).unit("%").group("Player");
     speed = b.add("settle.speed").name("Settling Speed").range(0.25, 4).log().def(1).unit("x").group("Player");
     spread = b.add("settle.spread").name("Settling Variation").range(0, 100).def(25).unit("%").group("Player");
-    wander = b.add("wander").name("Wander").range(0, 6).def(1).unit("ct").modulatable().group("Player");
+    wander = b.add("wander").name("Wander").range(0, 3).def(1).unit("ct").modulatable().group("Player");
     grain = b.add("grain").name("Grain").range(0, 10).def(3).unit("ct").modulatable().group("Player");
+    air = b.add("air").name("Breath Noise").range(0, 300).def(100).unit("%").modulatable().group("Player");
     player = b.add("player").name("Player").choices({"1", "2", "3", "4", "5", "6", "7", "8"}).def(0).group("Player");
     loose = b.add("player.loose").name("Looseness").range(0, 100).def(0).unit("%").group("Player");
     micOn = b.add("mic.on").name("Mics On").toggle().def(1).group("Mics");
@@ -271,6 +272,7 @@ void Player::renderPart(VoiceContext& ctx, Buffer& out, int from, int frames) {
     if (gliding && !step) now.set(loudness, sounding, frames);
     else now.slur(sounding, loudness, ctx.get(synth.slur));
     now.setUnsteadiness(ctx.get(synth.wander), ctx.get(synth.grain));
+    now.setAir(ctx.get(synth.air) / 100);
   } else if (waiting) {
     waiting = false;
     if (playing >= 0) {   // the last note gives way
@@ -294,6 +296,7 @@ void Player::renderPart(VoiceContext& ctx, Buffer& out, int from, int frames) {
       style.spread = ctx.get(synth.spread) / 100;
       style.wander = ctx.get(synth.wander);
       style.grain = ctx.get(synth.grain);
+      style.air = ctx.get(synth.air) / 100;
       const auto seed = static_cast<std::uint32_t>(rng().uniform() * 2147483648.0) + static_cast<std::uint32_t>(ctx.choice(synth.player)) * 2654435761u;
       vibrato.start(sampleRate, seed + 1, ctx.get(synth.loose) > 0);
       now.horn.reset();
@@ -310,6 +313,7 @@ void Player::renderPart(VoiceContext& ctx, Buffer& out, int from, int frames) {
     else now.set(loudness, sounding, frames);
     now.pull(vibrato.cents(), frames);
     now.setUnsteadiness(ctx.get(synth.wander), ctx.get(synth.grain));
+    now.setAir(ctx.get(synth.air) / 100);
   }
   if (!held && !waiting && sinceRelease >= lag && playing >= 0) instruments[static_cast<std::size_t>(playing)].horn.stop(ctx.get(synth.release));
   if (!held) sinceRelease = std::min(sinceRelease + frames, 1 << 24);

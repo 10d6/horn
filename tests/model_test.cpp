@@ -19,6 +19,8 @@
 //   mics     bright in front of the bell and dark behind it, as measured; the farther one later; no
 //            clicks while they move
 //   steady   soft notes hold their level with settling, wander and grain at their defaults
+//   alive    a held note's pitch flutters, and air rushes between its harmonics, as much as on the
+//            real horn; the same at every sample rate, and gone when the note is
 //   ear      it can tell the wanted note from the harmonics beside it
 //   playing  attacks, loudness and pitch moved while a note sounds, chance, clean endings
 #include <algorithm>
@@ -591,6 +593,7 @@ static void steady(const horn::Filters& f) {
   style.spread = 0.25;
   style.wander = 1;
   style.grain = 3;
+  style.air = 1;
   double worst = 0;
   for (int midi = horn::kLowestNote; midi <= horn::kHighestNote; ++midi)
     for (double loudness : {0.0, 0.25})
@@ -611,6 +614,79 @@ static void steady(const horn::Filters& f) {
         if (swing > 6) fail("note %d at loudness %.2f swings by %.1f dB while it is held", midi, loudness, swing);
       }
   std::printf("steady  soft notes swing by at most %.1f dB\n", worst);
+}
+
+// What 96 recorded notes of the Iowa horn do while they are held (medians): the pitch flutters by 1.1 to
+// 1.9 cents rms between 4 and 12 Hz from C3 up, and 3 to 4 below; the noise between the harmonics is about 40 dB
+// under the note at 0.5 to 1 kHz, and by 2 to 4 kHz falls to 65 under at mf but only 44 at ff.
+static void alive(const horn::Filters& at44, const horn::Filters& at96) {
+  const auto held = [](const horn::Filters& f, int midi, double loudness, double wander, double air, std::uint32_t seed) {
+    auto h = std::make_unique<horn::Horn>();
+    horn::Style style;
+    style.wander = wander;
+    style.air = air;
+    h->prepare(f);
+    h->start(midi, loudness, style, seed);
+    Sound s;
+    s.rate = f.rate;
+    float block[horn::Horn::kMaxFrames];
+    bool stopped = false;
+    for (double t = 0; t < 3; t += horn::Horn::kMaxFrames / f.rate) {
+      if (t > 2.4 && !stopped) { h->stop(); stopped = true; }
+      h->render(block, horn::Horn::kMaxFrames);
+      s.x.insert(s.x.end(), block, block + horn::Horn::kMaxFrames);
+    }
+    return s;
+  };
+  // The fundamental's pitch every 10 ms, less its average over the quarter second around it.
+  const auto flutter = [](const Sound& s, double hz) {
+    std::vector<double> cents;
+    const int hop = static_cast<int>(s.rate / 100), wide = static_cast<int>(s.rate * std::max(0.04, 4 / hz));
+    std::complex<double> last = 0;
+    for (int at = static_cast<int>(0.5 * s.rate); at + wide < 2.3 * s.rate; at += hop) {
+      std::complex<double> z = 0;
+      for (int i = 0; i < wide; ++i)
+        z += (0.5 - 0.5 * std::cos(2 * kPi * (i + 0.5) / wide)) * static_cast<double>(s.x[static_cast<std::size_t>(at + i)]) * std::polar(1.0, -2 * kPi * hz * (at + i) / s.rate);
+      if (last != 0.0) cents.push_back(std::arg(z / last) * s.rate / hop / (2 * kPi * hz) * 1200 / std::log(2.0));
+      last = z;
+    }
+    double sum = 0;
+    int n = 0;
+    for (std::size_t i = 12; i + 12 < cents.size(); ++i, ++n) {
+      double mean = 0;
+      for (std::size_t k = i - 12; k <= i + 12; ++k) mean += cents[k] / 25;
+      sum += (cents[i] - mean) * (cents[i] - mean);
+    }
+    return std::sqrt(sum / n);
+  };
+  double low = 0, high = 0;
+  for (std::uint32_t seed = 1; seed <= 6; ++seed) {
+    low += flutter(held(at44, 41, 1, 1, 0, seed), 440 * std::exp2((41 - 69) / 12.0)) / 6;
+    high += flutter(held(at44, 64, 1, 1, 0, seed), 440 * std::exp2((64 - 69) / 12.0)) / 6;
+  }
+  const double still = flutter(held(at44, 64, 1, 0, 0, 1), 440 * std::exp2((64 - 69) / 12.0));
+  if (low < 1.5 || low > 5 || high < 0.8 || high > 2.5) fail("pitch flutters by %.1f cents on F2 and %.1f on E4", low, high);
+  if (still > 0.3) fail("with no wander the pitch still moves by %.1f cents", still);
+  // The noise doesn't reach the lips, so it is what is left when the same note without it is taken away.
+  double worst = 0;
+  std::printf("alive   flutter %.1f cents on F2, %.1f on E4; air", low, high);
+  for (int midi : {41, 53, 64, 74})
+    for (double loudness : {0.0, 1.0, 2.0}) {
+      double level[2];
+      for (int k = 0; k < 2; ++k) {
+        const horn::Filters& f = k ? at96 : at44;
+        const Sound with = held(f, midi, loudness, 0, 1, 5);
+        Sound air = held(f, midi, loudness, 0, 0, 5);
+        for (std::size_t i = 0; i < air.x.size(); ++i) air.x[i] = with.x[i] - air.x[i];
+        level[k] = 20 * std::log10(rms(air, 0.5, 2.3) / rms(with, 0.5, 2.3));
+        if (rms(air, 2.9, 3) > 1e-3 * rms(air, 0.5, 2.3)) fail("note %d: the breath goes on after it has ended%s", midi, "");
+      }
+      std::printf(" %.0f", level[0]);
+      if (level[0] < -62 || level[0] > -24) fail("note %d at %.0f: the breath is %.0f dB under the note", midi, loudness, level[0]);
+      worst = std::max(worst, std::abs(level[1] - level[0]));
+    }
+  std::printf(" dB\n");
+  if (worst > 2) fail("the breath's level depends on the sample rate, by %.1f dB%s", worst, "");
 }
 
 static void ear() {
@@ -689,6 +765,7 @@ static void playing(const horn::Filters& f) {
   human.spread = 0.25;
   human.wander = 1;
   human.grain = 3;
+  human.air = 1;
   const auto a = render(60, human, 7, 0.3, 9, nothing), b = render(60, human, 7, 0.3, 9, nothing), c = render(60, human, 8, 0.3, 9, nothing);
   if (a.x != b.x) fail("the same seed plays differently%s", "");
   if (a.x == c.x) fail("two seeds play the same%s", "");
@@ -716,6 +793,11 @@ int main(int argc, char** argv) {
   mics(48000);
   mics(96000);
   steady(*filters);
+  {
+    auto at96 = std::make_unique<horn::Filters>();
+    at96->prepare(96000);
+    alive(*filters, *at96);
+  }
   ear();
   playing(*filters);
 

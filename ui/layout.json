@@ -21,9 +21,10 @@
     { "title": "Player", "controls": [
       { "param": "settle.amount", "label": "Settling", "info": "Notes start a little flat and slide into pitch. 100% is what was measured on a real horn, 0 is none." },
       { "param": "settle.speed", "label": "Speed", "info": "2x settles in half the time." },
-      { "param": "settle.spread", "label": "Variation", "info": "How much the settling differs from note to note." },
-      { "param": "wander", "info": "Slow unsteadiness of pitch, stronger on the lowest notes." },
+      { "param": "settle.spread", "label": "Variation", "info": "How much notes differ in how they start and settle. At 0 every start is exact." },
+      { "param": "wander", "info": "How the pitch strays and flutters while a note is held, more on low notes. 1 is what was measured on a real horn; at 0 it stands still." },
       { "param": "grain", "info": "Tiny differences from one cycle to the next, about 3 cents on a real horn. At 0 the horn sounds mechanical." },
+      { "param": "air", "label": "Breath", "info": "The faint rush of air through the lips, stronger as the horn gets louder. 100% is what was measured on a real horn." },
       { "param": "player", "type": "menu", "label": "Player", "info": "Who is playing, once Looseness is up. In an ensemble give each voice a player of its own." },
       { "param": "player.loose", "label": "Looseness", "info": "How far each player keeps a tuning, a strength and a sense of time of their own. For ensembles and Poly: at 0 everyone plays exactly together." }
     ] },

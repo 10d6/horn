@@ -92,7 +92,9 @@ Complex bellAt(const Response (&r)[Points], const double (&at)[Points], double h
 constexpr TonePoint kHalfTone[] = {{700, 7}, {1500, -1}, {3000, -9}, {6000, -16}};
 // Stopped: louder all over. How much gets out goes by the size of the gaps, which nobody has measured.
 constexpr TonePoint kStoppedTone[] = {{1000, 12}};
-constexpr TonePoint kNoTone[] = {{1000, 0}};
+// Open: at ff the Iowa horn has 10 dB more than the model from 4 to 8 kHz and about 20 more above. At mf
+// that much would be too bright over 8 kHz, so this stops short of it.
+constexpr TonePoint kOpenTone[] = {{4000, 0}, {6000, 14}, {9000, 17}};
 
 template <int n>
 double decibels(const TonePoint (&curve)[n], double hz) {
@@ -206,7 +208,7 @@ void Filters::prepare(double sampleRate) {
     }
     return design(s, before, after, before, after * 3 / 10);
   };
-  const auto open = tone(rate, bins, kNoTone), half = tone(rate, bins, kHalfTone), stopped = tone(rate, bins, kStoppedTone);
+  const auto open = tone(rate, bins, kOpenTone), half = tone(rate, bins, kHalfTone), stopped = tone(rate, bins, kStoppedTone);
   for (int b = 0; b < kNotes; ++b) {
     bell[b] = wayOut(kBell[b], kBellHz, open);
     halfBell[b] = wayOut(kHalfBell[b], kHandBellHz, half);

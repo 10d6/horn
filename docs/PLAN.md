@@ -17,8 +17,9 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | **8. The lips' vibrato and glissando** (done) | Added after listening to PR 7: vibrato made by the embouchure, and Glide by way of the natural notes instead of a slide | It sounds like a horn player, not a trombone. *Listening* |
 | **9. Hand-stopping** (done) | A continuous hand, open to half-stopped to stopped, on the smaller hand of KB §6.6 | A stopped note is in tune, sounds stopped and has the metallic edge. *Listening* |
 | **10. Room, placement, level** (done) | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room. The whole synth louder | Level with other instruments, no clipping; a default room that suits it. *Listening* |
-| **11. Players, presets, keyswitches** (this one) | Ensembles as synthkit multis, each player a different person in a different seat; solo presets; articulation keyswitches; the page in order | Four horns sound like four players. *Listening* |
-| **12. Performance and v0.1.0** | Worst case in the browser; the voice limit; SIMD or not; Ableton Live 11 | Tagged release |
+| **11. Players, presets, keyswitches** (done) | Ensembles as synthkit multis, each player a different person in a different seat; solo presets; articulation keyswitches; the page in order | Four horns sound like four players. *Listening* |
+| **12. Speed** (this one) | The same sound for less work | Twice as fast; renders match PR 11's |
+| **13. v0.1.0** | The voice limit, Ableton Live 11, the last look at names that can't change afterwards | Tagged release |
 
 Gaps found in synthkit become small PRs there. What is learned here goes back
 to instrument-research.
@@ -47,6 +48,7 @@ to instrument-research.
 | PR 9 | "That sounds better!" But the voice is very quiet overall | A line at the default Dynamics was at -22 LUFS, peaks -15.5 dBFS (synthkit's Basic: -19 and -8) | PR 10: 8 dB louder |
 | PR 10, first version | Could be a little louder still; reverb at 30 %; Bell Away is subtle, and string-model's modelled mics would be better | Bell Away took under 4 dB off the treble at its default, 12.5 at most. A horn's bell differs by 20 dB and more from side to side | 3 dB louder, 30 %, and mics |
 | PR 10 | "The mics and their defaults sound great!" Will the ensemble be a synthkit multi? | | PR 11: yes |
+| PR 11 | "See if you can get it to run faster without changing the sound" | One horn took 10 % of a core in the browser, eight took over half | PR 12: about twice as fast |
 
 ## Known before starting
 
@@ -259,3 +261,17 @@ numbers only, not by ear.
 - **Keyswitches** (C1 to G1) set controls, so the page shows what they did.
 - **`links` is in `synth.json`:** its order is permanent once released.
 - **The kit's reverb is about 1.4 dB louder at 96 kHz** than at 48, dry levels being equal. For synthkit.
+
+## Learned in PR 12
+
+- **Where the time went** (ns per output sample at 48 kHz, one horn): lips 305, steepening about 430, the note's drift 76, filters 110. Now about 190, 110, 25 and 105.
+- **What did it:** `Simd.h`, by hand, for the steepening (the compiler had left it one sample at a time, with branches) and the resonances; one pass over the
+  resonances instead of two; the lips' contact from a table (`SoftGap`) instead of three `exp` and two `log1p` a step; the settling as running products;
+  no copying of the wave between the 80 steps; a short way through when there is one tube.
+- **The sound is the same.** The first half of this left 18 of 19 test renders bit for bit as they were. The table and series then differ by -124 dB or less in every dry
+  render. With the kit's reverb it is -94 or less: its FFT works in single precision, and that is its own rounding.
+- **The room rests** once nobody plays and it has rung out. It drifts slowly by design, so after a long silence its tail takes up the drift at another point.
+- **WebAssembly SIMD is on:** the page needs Chrome, Edge, Firefox, or Safari from 16.4.
+- **A build without a build type is not optimised** and about five times slower: `CMakeLists.txt` now defaults to Release. CI always was.
+- **Benchmark long clips.** `bench-web.cjs` counts starting up (about 0.2 s), which hid half the gain on 4 s scenarios.
+- **Not done, as it would change the sound:** fewer steepening steps, a lower inner rate, fewer resonances.

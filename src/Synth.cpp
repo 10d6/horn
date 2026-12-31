@@ -411,11 +411,13 @@ void FrenchHorn::processGlobal(GlobalContext& ctx, Buffer& io) {
   micFx.set(ctx.on(micOn));
   float inL[kControlBlock], inR[kControlBlock], wetL[kControlBlock], wetR[kControlBlock], gain[kControlBlock];
   const Ramp mix = ctx.ramp(amount);
+  // With nobody playing the room rings out and then rests, costing nothing.
+  const bool anyone = ctx.activeVoices() > 0 || eqFx.active();
   bool on = false;
   for (int i = 0; i < n; ++i) {
     const float m = std::max(mix.at(i), 0.f) * 0.01f;
     gain[i] = kWet * m * m * roomFx.next();
-    on = on || (gain[i] > 0 && !shared);
+    on = on || (gain[i] > 0 && !shared && anyone);
     inL[i] = on ? io.left[i] : 0;
     inR[i] = on ? io.right[i] : 0;
   }

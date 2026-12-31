@@ -4,6 +4,7 @@
 
 #include <vector>
 
+#include "Hand.h"
 #include "Tables.h"
 
 namespace horn {
@@ -28,7 +29,9 @@ struct Filters {
   Filter smooth;                   // the wave's top end: nothing is known above 6 kHz
   std::vector<Filter> up;          // back to the fast rate, one phase per fast sample
   Filter down;                     // and to the output's again, after the steepening
-  Filter bell[kHighestNote - kLowestNote + 1];   // losses, hand, bell and tone correction, per fingering
+  static constexpr int kNotes = kHighestNote - kLowestNote + 1;
+  Filter bell[kNotes];             // losses, hand, bell and tone correction, per fingering
+  Filter halfBell[kNotes], stoppedBell[kNotes];   // the same with the hand further in (Hand.h)
 };
 
 }  // namespace horn

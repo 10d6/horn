@@ -3,6 +3,7 @@
 // Each line: midi breath opening lipHz mass closing swell buzz buzzCentre buzzPeriods ratio seconds (Player.h's Hold).
 // Or: L midi loudness ratio seconds, for the settings in Range.h.
 // Or: S midi to loudness slurSeconds, for a slur after 0.6 s of 1.3, with the start tongued and nothing random.
+// Or: H midi loudness hand seconds, with the hand in the bell (0 to 1).
 // Or: V midi loudness cents seconds, with the lips swinging that far each way (their own cents), 5.2 times a second.
 // Writes 44.1 kHz floats, one note after another.
 #include <cmath>
@@ -20,12 +21,16 @@ int main() {
     int midi = 0;
     double loudness = 0, ratio = 1, seconds = 1;
     int to = 0;
-    double slur = 0.02, swing = 0;
+    double slur = 0.02, swing = 0, hand = 0;
     horn::Hold h;
     player->reset();
+    player->setHand(0);
     if (std::sscanf(line, "S %d %d %lf %lf", &midi, &to, &loudness, &slur) == 4) {
       player->start(static_cast<double>(midi), loudness);
       seconds = 1.3;
+    } else if (std::sscanf(line, "H %d %lf %lf %lf", &midi, &loudness, &hand, &seconds) == 4) {
+      player->setHand(hand);
+      player->start(static_cast<double>(midi), loudness);
     } else if (std::sscanf(line, "V %d %lf %lf %lf", &midi, &loudness, &swing, &seconds) == 4) {
       player->start(static_cast<double>(midi), loudness);
     } else if (std::sscanf(line, "L %d %lf %lf %lf", &midi, &loudness, &ratio, &seconds) == 4) {

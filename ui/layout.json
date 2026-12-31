@@ -7,6 +7,7 @@
       { "param": "attack", "info": "From a breathed start to a hard-tongued one." },
       { "param": "attack.vel", "label": "Velocity", "info": "How much a harder key tongues harder." },
       { "param": "slur", "info": "In Legato: how long the lips and valves take from one note to the next when you play it before letting go of the last." },
+      { "param": "hand", "size": "large", "info": "The right hand in the bell. 0 is its usual place. Up to 60% it closes the bell halfway: a veiled, distant sound. From 75% the bell is stopped: thin and nasal, and brassy when loud. The notes keep their pitch. A foot pedal (CC 4) moves it. Notes below F2 only go halfway." },
       { "param": "release", "info": "How long the breath takes to stop. A real player's notes end like about 0.2 to 0.3 s." }
     ] },
     { "title": "Vibrato", "controls": [

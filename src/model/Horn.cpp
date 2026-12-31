@@ -50,11 +50,71 @@ void Horn::reset() {
   alive = false;
 }
 
-// A fingering's tuning for the pitch wanted, less what the note would drift.
-static double ratioFor(int midi, double pitch, double loudness) {
-  return std::exp2((pitch - midi - (driftFor(midi, loudness) + pullFor(midi, pitch - midi)) / 100) / 12);
+// The lowest notes don't sound stopped. There the hand goes no further than half.
+static constexpr int kLowestStopped = kLowestNote + 6;
+// Once stopped, it has to open this much further before the fingering changes back.
+static constexpr double kKeepsStopped = 0.05;
+bool Horn::stops(int midi) const {
+  return midi >= kLowestStopped && hand > kStops - (stopped[lips.current()] ? kKeepsStopped : 0);
 }
-double Horn::ratioOf(int tube) const { return ratioFor(fingerings[tube] + kLowestNote, pitch, loudness); }
+
+// Finger a note on one of the tubes, with the hand where it is.
+void Horn::take(int tube, int midi) {
+  fingerings[tube] = midi - kLowestNote;
+  stopped[tube] = stops(midi);
+  follows[tube] = true;
+  shape(tube);
+  ratios[tube] = ratioOf(tube);
+}
+
+// As the hand closes, each resonance slides down towards the one below.
+void Horn::shape(int tube) {
+  const double x = halves[tube] = stopped[tube] ? 0 : half();
+  if (x <= 0) return;
+  const Bore &open = kBores[fingerings[tube]], &closer = kHalf[fingerings[tube]];
+  Bore& b = between[tube];
+  b = open;
+  const auto mix = [x](double from, double to) { return from + (to - from) * x; };
+  b.resonanceHz = mix(open.resonanceHz, closer.resonanceHz);
+  b.steepening = mix(open.steepening, closer.steepening);
+  b.modeCount = std::min(open.modeCount, closer.modeCount);
+  for (int i = 0; i < b.modeCount; ++i) {
+    const Mode &p = open.modes[i], &q = closer.modes[i];
+    b.modes[i] = {mix(p.sRe, q.sRe), mix(p.sIm, q.sIm), mix(p.cRe, q.cRe), mix(p.cIm, q.cIm)};
+  }
+}
+
+const Bore& Horn::bore(int tube) const {
+  return stopped[tube] ? kStopped[fingerings[tube]] : halves[tube] > 0 ? between[tube] : kBores[fingerings[tube]];
+}
+
+Hold Horn::holdOn(int tube) const {
+  Hold h = holdFor(bore(tube), loudness, ratios[tube]);
+  if (stopped[tube] && !easing) {   // blown harder, through lips as much further apart: that gives the metallic edge
+    const double blow = stoppedBlow(fingerings[tube] + kLowestNote, loudness);
+    h.breath *= blow;
+    h.opening *= blow;
+    h.rest *= blow;
+    h.buzz *= kStoppedTongue;
+  } else if (halves[tube] > 0 && loudness > 1) {
+    // Half-stopped, the resonances are weaker, and loud notes from F#3 to B3 fall off them. Tighter lips hold on.
+    h.lipHz *= std::exp2(kHalfTighter / 1200 * halves[tube] * std::min(loudness - 1, 1.0) * std::clamp((72 - kLowestNote - fingerings[tube]) / 6.0, 0.0, 1.0));
+  }
+  return h;
+}
+
+// A fingering's tuning for the pitch wanted, less what the note would drift.
+double Horn::ratioOf(int tube) const {
+  const int i = fingerings[tube], midi = i + kLowestNote;
+  const double x = halves[tube];
+  double drift = stopped[tube] ? handDriftFor(2, midi, loudness) : driftFor(midi, loudness);
+  if (x > 0) {
+    const double middle = handDriftFor(0, midi, loudness);
+    drift = x < 0.5 ? drift + (middle - drift) * 2 * x : middle + (handDriftFor(1, midi, loudness) - middle) * (2 * x - 1);
+  }
+  // The hand's own pull on the resonance is made up for with a shorter tube.
+  return kBores[i].resonanceHz / bore(tube).resonanceHz * std::exp2((pitch - midi - (drift + pullFor(midi, pitch - midi)) / 100) / 12);
+}
 
 static double inReach(double pitch) { return std::clamp(pitch, Horn::kLowestPitch, Horn::kHighestPitch); }
 static int nearest(double pitch) { return std::clamp(static_cast<int>(std::lround(pitch)), kLowestNote, kHighestNote); }
@@ -62,26 +122,34 @@ static int nearest(double pitch) { return std::clamp(static_cast<int>(std::lroun
 void Horn::start(double wanted, double howLoud, const Style& style, std::uint32_t seed, int midi) {
   pitch = inReach(wanted);
   loudness = howLoud;
-  const int key = midi < 0 ? nearest(pitch) : midi, tube = lips.current();
-  fingerings[tube] = key - kLowestNote;
-  const double ratio = ratioOf(tube), asked = pitch;
-  start(key, holdFor(kBores[key - kLowestNote], loudness, ratio), ratio, style, seed);
-  pitch = asked;
-  hear(kListenAfterStart);
+  const int tube = lips.current();
+  stopped[tube] = false;
+  take(tube, midi < 0 ? nearest(pitch) : midi);
+  begin(holdOn(tube), style, seed);
 }
 
 void Horn::start(int midi, const Hold& hold, double ratio, const Style& style, std::uint32_t seed) {
   const int key = std::clamp(midi, kLowestNote, kHighestNote), tube = lips.current();
-  fingerings[tube] = key - kLowestNote;
+  hand = 0;
+  stopped[tube] = false;
+  take(tube, key);
   ratios[tube] = ratio;
-  for (auto& f : follows) f = true;
   pitch = key + 12 * std::log2(ratio);
+  begin(hold, style, seed);
+}
+
+void Horn::begin(const Hold& hold, const Style& style, std::uint32_t seed) {
+  for (auto& f : follows) f = true;
   drift = 0;
   next = -1;
-  lips.setBore(kBores[fingerings[tube]], ratio);
+  easing = false;
+  lips.setBore(bore(lips.current()), ratios[lips.current()]);
   note.start(hold, style, seed);
   lips.rest(note.now());
-  for (int t = 0; t < Lips::kTubes; ++t) shares[t] = static_cast<float>(lips.share(t));
+  for (int t = 0; t < Lips::kTubes; ++t) {
+    shares[t] = static_cast<float>(lips.share(t));
+    halfShares[t] = static_cast<float>(halves[t]);
+  }
   alive = true;
   quietFrames = 0;
   tries = 0;
@@ -106,25 +174,25 @@ void Horn::slur(double wanted, double howLoud, double seconds) {
   loudness = howLoud;
   drift = 0;
   next = -1;
-  const int samples = static_cast<int>(seconds * filters->rate * filters->oversampling), midi = nearest(pitch);
-  const Bore& bore = kBores[midi - kLowestNote];
-  const double ratio = ratioFor(midi, pitch, loudness);
-  lips.changeBore(bore, ratio, samples);
-  const int tube = lips.current();
+  easing = false;
+  const int samples = static_cast<int>(seconds * filters->rate * filters->oversampling), tube = lips.spareTube();
+  const bool wasStopped = stopped[lips.current()];
   for (auto& f : follows) f = false;
-  follows[tube] = true;
-  fingerings[tube] = midi - kLowestNote;
-  ratios[tube] = ratio;
-  note.slurTo(holdFor(bore, loudness, ratio), samples);
+  take(tube, nearest(pitch));
+  // From a stopped note to an open one the breath has to halve before the bell is open, or it flares and may miss.
+  const bool opens = wasStopped && !stopped[tube];
+  const int change = opens ? 4 * samples : samples;
+  lips.changeBore(bore(tube), ratios[tube], change);
+  note.slurTo(holdOn(tube), samples, opens ? 1.5 : 1);
   tries = 0;
-  hear(seconds + kListenAfterSlur);
+  hear(change / (filters->rate * filters->oversampling) + kListenAfterSlur);
 }
 
 void Horn::set(double howLoud, double wanted, int frames) {
   wanted = inReach(wanted);
   const double lately = 1 - std::exp(-frames / (0.02 * filters->rate));
   drift += ((wanted - pitch) * filters->rate / frames - drift) * lately;
-  const bool moved = wanted != pitch || howLoud != loudness;
+  const bool moved = wanted != pitch || howLoud != loudness || (!stopped[lips.current()] && halves[lips.current()] != half());
   pitch = wanted;
   loudness = howLoud;
   if (std::abs(pitch - heardPitch) > 0.3) hear(kListenAfterSlur);   // on the move: judge it when it stops
@@ -132,50 +200,61 @@ void Horn::set(double howLoud, double wanted, int frames) {
   if (!moved) return;
   for (int t = 0; t < Lips::kTubes; ++t) {
     if (!follows[t] || (lips.share(t) <= 0 && t != next)) continue;
+    if (halves[t] != half()) shape(t);
     ratios[t] = ratioOf(t);
-    lips.tune(t, kBores[fingerings[t]], ratios[t]);
+    lips.tune(t, bore(t), ratios[t]);
   }
   const int tube = lips.current();
-  note.moveTo(holdFor(kBores[fingerings[tube]], loudness, ratios[tube]), frames * filters->oversampling);
+  note.moveTo(holdOn(tube), frames * filters->oversampling);
 }
 
-double Horn::pullReach() const {
-  const int i = fingerings[lips.current()];
-  return leanLimit(i + kLowestNote) * kLean[i];
+// What the lips' tension does to the pitch now: cents for each of theirs. More on a low stopped note.
+double Horn::leanNow() const {
+  const int tube = lips.current(), midi = fingerings[tube] + kLowestNote;
+  return kLean[fingerings[tube]] * (stopped[tube] ? 1.2 + 1.1 * std::clamp((58 - midi) / 9.0, 0.0, 1.0) : 1);
 }
+double Horn::pullReach() const { return leanLimit(fingerings[lips.current()] + kLowestNote) * kLean[fingerings[lips.current()]]; }
 void Horn::pull(double cents, int frames) {
   const double reach = pullReach();
-  setEmbouchure(std::clamp(cents, -reach, reach) / kLean[fingerings[lips.current()]], frames);
+  setEmbouchure(std::clamp(cents, -reach, reach) / leanNow(), frames);
 }
 
 // A tube can be stretched a long way, but the further, the less it sounds like
-// the note. Past kStretch the horn goes over to a nearer fingering, unheard.
+// the note. Past kStretch the horn goes over to a nearer fingering, unheard. So it does
+// when the hand stops the bell or opens it again: a stopped note has a fingering of its own.
 void Horn::refinger(int frames) {
   constexpr double kStretch = 3.5;                        // semitones
   constexpr double kReadyFor = 0.05;                           // s
-  const double goOver = std::clamp(1 / (std::abs(drift) + 1e-9), 0.05, 0.1);   // quicker when the pitch moves fast
+  const bool handMoves = stops(fingerings[lips.current()] + kLowestNote) != stopped[lips.current()];
+  const double goOver = std::clamp(1 / (std::abs(drift) + 1e-9), 0.05, handMoves ? 0.06 : 0.1);   // quicker when the pitch moves fast
   if (next >= 0) {
     untilNext -= frames;
     if (untilNext > 0) return;
     // The lips' settings go over with it: each tube's resonance is at its own distance from the note.
     const int samples = static_cast<int>(goOver * filters->rate * filters->oversampling);
     ratios[next] = ratioOf(next);
-    lips.tune(next, kBores[fingerings[next]], ratios[next]);
-    lips.goOver(next, samples);
-    note.moveTo(holdFor(kBores[fingerings[next]], loudness, ratios[next]), samples);
+    lips.tune(next, bore(next), ratios[next]);
+    const bool closes = !stopped[lips.current()] && stopped[next];
+    lips.goOver(next, samples, closes ? stoppedBlow(fingerings[next] + kLowestNote, loudness) : 1);   // it is about to be blown harder
+    note.moveTo(holdOn(next), samples);
+    easing = false;
     next = -1;
     return;
   }
-  if (!lips.settled() || std::abs(pitch - (fingerings[lips.current()] + kLowestNote)) <= kStretch) return;
+  const int tube = lips.current(), key = fingerings[tube] + kLowestNote;
+  const bool far = std::abs(pitch - key) > kStretch;
+  if (!lips.settled() || (!far && !handMoves)) return;
   // Where the pitch will be when the new tube has taken over.
-  const int midi = nearest(pitch + std::clamp(drift * (kReadyFor + goOver / 2), -5.0, 5.0));
-  if (midi - kLowestNote == fingerings[lips.current()]) return;
-  const Bore& bore = kBores[midi - kLowestNote];
-  const double ratio = ratioFor(midi, pitch, loudness);
-  next = lips.ready(bore, ratio);
-  fingerings[next] = midi - kLowestNote;
-  ratios[next] = ratio;
-  follows[next] = true;
+  const int midi = far ? nearest(pitch + std::clamp(drift * (kReadyFor + goOver / 2), -5.0, 5.0)) : key;
+  if (midi == key && !handMoves) return;
+  next = lips.spareTube();
+  take(next, midi);
+  lips.ready(bore(next), ratios[next]);
+  // The bell is about to open and let ten times as much out. The player eases off first, or the note would flare.
+  if (stopped[tube] && !stopped[next]) {
+    easing = true;
+    note.moveTo(holdOn(tube), static_cast<int>(kReadyFor * filters->rate * filters->oversampling));
+  }
   untilNext = static_cast<int>(kReadyFor * filters->rate);
 }
 
@@ -195,12 +274,14 @@ void Horn::render(float* out, int frames) {
     for (int k = 0; k < over; ++k) block[i * over + k] = smoothed.through(filters->up[static_cast<std::size_t>(k)]);
   }
   // While the tube changes, the way out is some of each too.
-  float before[Lips::kTubes], after[Lips::kTubes];
+  float before[Lips::kTubes], after[Lips::kTubes], halfBefore[Lips::kTubes], halfAfter[Lips::kTubes];
   double travel = 0;
   for (int t = 0; t < Lips::kTubes; ++t) {
     before[t] = shares[t];
     after[t] = shares[t] = static_cast<float>(lips.share(t));
-    travel += lips.share(t) * kBores[fingerings[t]].steepening;
+    halfBefore[t] = halfShares[t];
+    halfAfter[t] = halfShares[t] = static_cast<float>(halves[t]);
+    travel += lips.share(t) * bore(t).steepening;
   }
   steepening.set(travel, filters->rate * over);
   steepening.process(block, frames * over);
@@ -211,7 +292,12 @@ void Horn::render(float* out, int frames) {
     out[i] = 0;
     for (int t = 0; t < Lips::kTubes; ++t) {
       const float share = before[t] + (after[t] - before[t]) * x;
-      if (share > 0) out[i] += share * steep.through(filters->bell[fingerings[t]]);
+      if (share <= 0) continue;
+      const int f = fingerings[t];
+      const float closed = halfBefore[t] + (halfAfter[t] - halfBefore[t]) * x;
+      if (stopped[t]) out[i] += share * steep.through(filters->stoppedBell[f]);
+      else if (closed <= 0) out[i] += share * steep.through(filters->bell[f]);
+      else out[i] += share * ((1 - closed) * steep.through(filters->bell[f]) + closed * steep.through(filters->halfBell[f]));
     }
   }
   // Rung out: the breath has stopped and nothing has come for longer than the filters' delay.

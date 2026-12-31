@@ -12,7 +12,7 @@ to achieve, and what is already known. Update it in every PR.
 
 - `src/model/` is the horn: plain C++20, no synthkit, no allocation while
   playing. `src/Synth.cpp` connects it to the kit. One voice is one player.
-  `Horn.h` has the signal path; `Player.h` what the player does; `Lips.h` the
+  `Horn.h` has the signal path and the breath's noise; `Player.h` what the player does; `Lips.h` the
   oscillation; `Glissando.h` which notes a glide runs through; `Mics.h` the microphones; `Simd.h` four floats at a time; `Filters` everything linear, shared by all players.
 - `tests/model_test.cpp` holds it to the research model. Where a later PR
   improves on the research (PR 4 on), change the limit or the reference on
@@ -34,7 +34,10 @@ to achieve, and what is already known. Update it in every PR.
 - This repo is public. Don't add recordings: the Iowa samples have no formal
   licence. Measured numbers are fine, with their source.
 - Run a new measurement on the real horn's numbers before trusting it on the
-  model.
+  model, and a new pass/fail test on notes that can't fail.
+- [`tools/README.md`](tools/README.md) lists the scripts by the question each answers: use them instead of writing new ones, and keep new ones there.
+- Before changing the sound, keep a `horn_render` of `main` to compare with. After changing how notes start, check them against the
+  recordings, from the key (`builds.py response`), stopped (`builds.py stopped`) and by ear.
 
 ## Ground rules
 
@@ -89,6 +92,7 @@ ctest --test-dir build -R '^horn_' -E '_check$' --output-on-failure   # the mode
 ./build/horn_render tests/phrase.json --out x.wav
 ./build/horn_render --params
 python3 synthkit/tools/stress.py build/horn_render 300 room.on=0   # random playing: every note must stop (API.md §10; effects' mix at 0)
+python3 tools/builds.py null OLD_HORN_RENDER   # against another build: what changed (tools/README.md has the rest)
 
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web
@@ -105,3 +109,7 @@ Every PR: native checks, the browser page (Chromium test + browser-vs-native
 comparison), a Pages preview linked on the PR, and plugin builds for Windows,
 macOS and Linux (plugin check, pluginval, auval) with a zip per OS. A `v*` tag
 publishes a release. The steps live in `synthkit/tools/ci/`.
+
+A macOS job that ends as *cancelled* after 15 minutes with no steps never got a machine: run it again
+(`gh api -X POST repos/10d6/horn/actions/runs/RUN/rerun-failed-jobs`). From some sessions `gh pr create` is refused: use
+`gh api repos/10d6/horn/pulls -f title=… -f head=… -f base=main -F body=@FILE`.

@@ -51,6 +51,7 @@ to instrument-research.
 | PR 10 | "The mics and their defaults sound great!" Will the ensemble be a synthkit multi? | | PR 11: yes |
 | PR 11 | "See if you can get it to run faster without changing the sound" | One horn took 10 % of a core in the browser, eight took over half | PR 12: about twice as fast |
 | Blind test 1, after PR 12: 12 pairs, a recording and the model matched in pitch, length and level | Told them apart in 7 of 12 (chance is 6), but in all 5 where they were "fairly sure" (the other 7: 2). What gave it away: the fake was too steady (D4 mf, A♭3 ff), the start (D5 mf, E♭4 ff), the tone (C4 pp) | The real pitch flutters by 1 to 2 cents between 4 and 12 Hz, the model's by 0.2. From C4 to G4 the real horn builds up in about 24 ms at mf and ff, the model in 45 to 53. Real loud notes have 10 dB more from 4 to 8 kHz | PR 13 |
+| Blind test 2, first version of PR 13: 12 other notes | 8 of 12, 2 of the 3 "fairly sure". One of those, D2 mf, was spoiled: Iowa's own recording clicks 0.12 s into the note. Nobody mentioned steadiness or tone; what was named each time was the start | After 10 to 20 ms the model's start sagged, its highs by up to 16 dB (C♯5 and up, pp), and then filled in. The real horn's don't | The tongue's buzz lasts longer |
 
 ## Known before starting
 
@@ -288,8 +289,13 @@ All 96 Iowa notes were measured against the same notes from the model (medians b
 - **Wander overdid the loudness on low notes.** It moved the lips' tension alone, by the same amount everywhere, and the sound swelled
   and faded with it. Now it goes by each note's `kLean` and takes less of the lips as they tighten, as the vibrato
   does. Held notes swing by a median 1.1 dB instead of 3.6 (notes from B1 to F5). Above 3 notes break, so the control stops there (it was 6).
-- **Starts are quicker, mostly from C4 to G4:** 34 ms at mf and ff instead of 45 to 53 (real: 23 to 24). The breath comes sooner and the
-  tongue is stronger, set in `tools/range.json`. It isn't all of it: from F♯3 to B3 at ff the model still takes 82 ms and the real horn 58.
+- **The tongue's buzz has to last until the bell answers.** A sound takes about 20 ms to the bell and back (F horn), but above C4 the buzz was over
+  in 8 to 14 ms. In between, nothing held the lips and the start sagged. Now it lasts 1.5 to 2.5 times as long up there and is stronger.
+  Over the first 80 ms, whole ranges are 1.2 dB from the real horn (was 1.5) and 2.8 dB in the highs (was 5.1).
+- **Starts are quicker, mostly from C4 to G4:** about 20 ms at mf and 30 at ff, instead of 45 to 53 (real: 21 to 30). F♯3 to B3 at ff take 60 ms
+  (real: 58, was 97). Loud notes below C3 are the least close: they still brighten a little early.
+- **Slurs keep their own length of buzz** (`slurPeriods`), so they sound as they did. Stopped notes get a lighter tongue and slower breath, to start
+  as gently as in PR 9.
 - **Breath noise** is made at the lips by the flow squared, dark (three low-passes at 500 Hz), and brightened by the steepening like the rest. That
   one rule fits the noise between the harmonics from 0.5 to 8 kHz to about 5 dB at mf and ff, over the whole range. With the
   noise added after the steepening it did not fit both.

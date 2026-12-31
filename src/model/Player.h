@@ -21,7 +21,7 @@ struct Hold {
   // The start: breath swells over `swell` seconds, and a soft buzz of the lips
   // near the pitch comes and goes over `buzzPeriods` of theirs.
   double swell = 0.03, buzz = 0, buzzCentre = 0, buzzPeriods = 8;
-  double slurBuzz = 0;   // the same when it is slurred to
+  double slurBuzz = 0, slurPeriods = 8;   // the same when it is slurred to
 };
 
 // loudness: 0 = pp, 1 = mf, 2 = ff, and anything between. ratio: the bore's tuning (Lips::setBore).
@@ -51,6 +51,7 @@ inline Hold holdFor(const Bore& bore, double loudness, double ratio = 1) {
   h.buzzCentre = h.swell * mix(&Setting::buzzCentre);
   h.buzzPeriods = mix(&Setting::buzzPeriods);
   h.slurBuzz = mix(&Setting::slurBuzz);
+  h.slurPeriods = mix(&Setting::slurPeriods);
   h.pull = kLean[bore.midi - kLowestNote];
   // The player holds the opening under pressure: the rest position is whatever gives it.
   h.rest = h.opening - h.breath / (h.mass * std::pow(2 * kPi * h.lipHz, 2));
@@ -81,8 +82,10 @@ inline double handDriftFor(int place, int midi, double loudness) {
 inline double stoppedBlow(int midi, double loudness) {
   return std::exp2((0.5 + 0.25 * std::clamp(loudness, 0.0, 2.0)) * std::clamp((midi - 46) / 4.0, 0.0, 1.0));
 }
-// Their tongue, against an open note's: with the same, they speak a third sooner.
-inline constexpr double kStoppedTongue = 0.6;
+// Their tongue, against an open note's, and how much slower their breath comes: with the same, they speak a
+// third sooner and brighter.
+inline constexpr double kStoppedTongue = 0.45;
+inline constexpr double kStoppedSwell = 1.8;
 inline constexpr double kHalfTighter = 100;   // cents of the lips' frequency, at ff
 
 // How far off it would be with its tube stretched to another pitch, `semitones` away: cents.
@@ -291,12 +294,12 @@ class Note {
     left = 0;
     moveTo(hold, samples);
     const double seconds = samples * dt, slower = std::clamp(std::sqrt(seconds / 0.02), 1.0, 1.8);
-    aim(hold, hold.slurBuzz * slower * firmer, time + seconds + 0.005, 1.2 * hold.buzzPeriods);
+    aim(hold, hold.slurBuzz * slower * firmer, time + seconds + 0.005, 1.2 * hold.slurPeriods);
     settleFor(hold.resonanceHz);
     quick.setSpeed(hold.resonanceHz, rate);
   }
   // Missed: buzz towards it again, harder each time.
-  void correct(double times) { aim(goal, goal.slurBuzz * times, time + 0.01, 1.2 * goal.buzzPeriods); }
+  void correct(double times) { aim(goal, goal.slurBuzz * times, time + 0.01, 1.2 * goal.slurPeriods); }
   void setUnsteadiness(double wanderCents, double grainCents) {
     wander = kWander * wanderCents * restless;
     fluttering = kFlutterCents * wanderCents * restless;

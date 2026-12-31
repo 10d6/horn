@@ -54,7 +54,7 @@
   "bus": {
     "on": true,
     "space": "Hall",
-    "level": -9,
+    "level": -8,
     "decay": 1,
     "size": 1,
     "damping": 50,

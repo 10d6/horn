@@ -280,13 +280,13 @@ void Horn::refinger(int frames) {
 // The rush of air between the lips, as sound in the mouthpiece (Pa): it comes and goes with the
 // flow in every cycle, and is dark there; the steepening makes it brighter as the horn gets
 // louder. Strength and colour fitted to what lies between the harmonics of the Iowa horn.
-float Horn::blow(float flow) {
+float Horn::blow(float flow, float puff) {
   if (air <= 0) return 0;
   constexpr float kStrength = 1.4e9f;
   rush[0] += dulling * (static_cast<float>(chance.uniform() * 2 - 1) - rush[0]);
   rush[1] += dulling * (rush[0] - rush[1]);
   rush[2] += dulling * (rush[1] - rush[2]);
-  return kStrength * air * evenly * flow * flow * rush[2];
+  return kStrength * air * puff * evenly * flow * flow * rush[2];
 }
 
 void Horn::render(float* out, int frames) {
@@ -300,7 +300,7 @@ void Horn::render(float* out, int frames) {
       flow.push(static_cast<float>(lips.flow));
     }
     listen(static_cast<float>(lips.pressure));
-    wave.push(pressure.through(filters->fromPressure) + flow.through(filters->fromFlow) + blow(static_cast<float>(lips.flow)));
+    wave.push(pressure.through(filters->fromPressure) + flow.through(filters->fromFlow) + blow(static_cast<float>(lips.flow), static_cast<float>(note.puff())));
     smoothed.push(wave.through(filters->smooth));
     for (int k = 0; k < over; ++k) block[i * over + k] = smoothed.through(filters->up[static_cast<std::size_t>(k)]);
   }

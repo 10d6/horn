@@ -240,7 +240,7 @@ struct Style {
   double attack = 0.5;    // 0 breathed, 0.5 as the research starts notes, 1 hard
   double settling = 0;    // the slide into pitch: 1 as measured on the Iowa horn, 0 none
   double speed = 1;       // of the settling; 2 = in half the time
-  double spread = 0;      // how much the settling differs from note to note
+  double spread = 0;      // how much the settling differs from note to note, and how far off notes start
   double wander = 0;      // slow unsteadiness and flutter of pitch, about cents rms each; low notes more
   double air = 0;         // the breath's noise: 1 as on the Iowa horn
   double grain = 0;       // difference between one cycle and the next, cents rms
@@ -267,6 +267,11 @@ class Note {
     settleFor(f);
     settling = style.settling * std::min(1.0, std::pow(400 / f, 1.5)) * std::clamp(1 + style.spread * random.normal(), 0.0, 1.6);
     speed = style.speed;
+    // Nobody buzzes exactly the note to start it: a little off, by chance, and the horn pulls the lips right.
+    const double astray = 85 * std::sqrt(std::max(0.0, style.spread)) * std::clamp(random.normal(), -2.0, 2.0);   // cents
+    // The tongue lets go with a puff: about 13 dB more air than later, on the Iowa horn.
+    burst = 15 * strength / std::max(hold.buzz, 1e-9);
+    fading = std::exp(-dt / kPuff);
     // The settling's two curves, carried on from step to step: it begins flat, and is a little sharp up to 0.44 s.
     flat = 1;
     sharp = std::exp(-0.44 / 0.06);
@@ -278,6 +283,7 @@ class Note {
     setUnsteadiness(style.wander, style.grain);
     move();
     aim(hold, strength, hold.buzzCentre * slower, hold.buzzPeriods);
+    buzzHz *= std::exp2(astray / 1200);
   }
 
   // The player changes the hold, over the next `samples`, or by the end of a
@@ -371,8 +377,11 @@ class Note {
       sharp *= sharper;
       if (sharp > 1e18 && flat < 1e-18) settling = 0;   // over
     }
+    if (time > swell / 2 && burst > 0) burst = burst > 0.001 ? burst * fading : 0;
     move();
   }
+  // The breath's noise, against what it is later in the note.
+  double puff() const { return 1 + burst; }
 
   static constexpr double kDefaultStop = 0.2;
 
@@ -380,7 +389,8 @@ class Note {
   static constexpr double kLighter = 2;                      // less lip in motion as it tightens
   static constexpr double kBuzzSharp = 1.0293022366434921;   // 50 cents above the resonance
   static constexpr double kRelaxed = 0.5;                    // the opening after the breath has stopped
-  static constexpr double kPitchPerTension = 0.126;          // cents of pitch per cent of tension
+  static constexpr double kPitchPerTension = 0.126;          // cents of pitch per cent of tension, as a note starts
+  static constexpr double kPuff = 0.03;                      // s: how fast the rush of air at the start dies down
   static constexpr double kGrainGain = 2;
   // Wander: new values a second, slow and quick, and their sizes. Fitted to 96 Iowa notes.
   static constexpr double kSlow = 5, kFlutter = 14, kWander = 1.3, kFlutterCents = 3.2;
@@ -414,14 +424,17 @@ class Note {
   // them. The grain, from one cycle to the next, is only the tension's.
   void move() {
     double cents = wander * slow.next(random) + fluttering * flutter.next(random);
-    double own = 0;
-    if (settling != 0) own = settling / kPitchPerTension * (-32 * flat + 5.5 / (1 + sharp));
+    double own = grain * quick.next(random);
+    if (settling != 0) {   // while it is flat the lips are only looser: heavier too, they would speak late
+      own -= settling * 32 * flat / kPitchPerTension;
+      cents += settling * 5.5 / (1 + sharp);
+    }
     constexpr double kCent = 0.69314718055994530942 / 1200;
     sway = cents == 0 ? 1 : power(cents / h.pull * kCent);
-    own += grain * quick.next(random);
     tension = sway * (own == 0 ? 1 : power(own * kCent));
   }
 
+  double burst = 0, fading = 1;
   Hold h, goal;
   Random random;
   Drift slow, flutter, quick;

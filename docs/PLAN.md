@@ -52,6 +52,7 @@ to instrument-research.
 | PR 11 | "See if you can get it to run faster without changing the sound" | One horn took 10 % of a core in the browser, eight took over half | PR 12: about twice as fast |
 | Blind test 1, after PR 12: 12 pairs, a recording and the model matched in pitch, length and level | Told them apart in 7 of 12 (chance is 6), but in all 5 where they were "fairly sure" (the other 7: 2). What gave it away: the fake was too steady (D4 mf, A♭3 ff), the start (D5 mf, E♭4 ff), the tone (C4 pp) | The real pitch flutters by 1 to 2 cents between 4 and 12 Hz, the model's by 0.2. From C4 to G4 the real horn builds up in about 24 ms at mf and ff, the model in 45 to 53. Real loud notes have 10 dB more from 4 to 8 kHz | PR 13 |
 | Blind test 2, first version of PR 13: 12 other notes | 8 of 12, 2 of the 3 "fairly sure". One of those, D2 mf, was spoiled: Iowa's own recording clicks 0.12 s into the note. Nobody mentioned steadiness or tone; what was named each time was the start | After 10 to 20 ms the model's start sagged, its highs by up to 16 dB (C♯5 and up, pp), and then filled in. The real horn's don't | The tongue's buzz lasts longer |
+| Blind test 3, second version of PR 13: 12 other notes | 9 of 12, 6 of 7 "fairly sure", and playing it: "some regression. I wonder if the attack ends too soon" | It did: full brightness at 50 ms, then 2 to 3 dB down until 400 ms, where the real horn goes on growing. The pitch at the start had become too tidy (6 to 11 cents of unrest from C4 up; real 16 to 23), and the real horn's puff of air was missing | Settling without the dip, a buzz a little off the note, the puff |
 
 ## Known before starting
 
@@ -291,9 +292,13 @@ All 96 Iowa notes were measured against the same notes from the model (medians b
   does. Held notes swing by a median 1.1 dB instead of 3.6 (notes from B1 to F5). Above 3 notes break, so the control stops there (it was 6).
 - **The tongue's buzz has to last until the bell answers.** A sound takes about 20 ms to the bell and back (F horn), but above C4 the buzz was over
   in 8 to 14 ms. In between, nothing held the lips and the start sagged. Now it lasts 1.5 to 2.5 times as long up there and is stronger.
-  Over the first 80 ms, whole ranges are 1.2 dB from the real horn (was 1.5) and 2.8 dB in the highs (was 5.1).
-- **Starts are quicker, mostly from C4 to G4:** about 20 ms at mf and 30 at ff, instead of 45 to 53 (real: 21 to 30). F♯3 to B3 at ff take 60 ms
-  (real: 58, was 97). Loud notes below C3 are the least close: they still brighten a little early.
+  It was at first too long and too exact: closer in level and brightness over 80 ms, yet easier to tell from a real horn. A start has to be
+  judged by its pitch, its noise and the next 400 ms too.
+- **Starts have a puff of air.** For the first 20 to 40 ms the Iowa horn has about 13 dB more noise between its harmonics than later (C4 and up).
+- **Nobody buzzes exactly the note.** The tongue's buzz is off by a random amount, about 40 cents rms at the default Variation. Missing with the lips' tension
+  instead sounded as real, but sharp misses spoke up to 40 ms late.
+- **Settling dimmed the sound.** Its sharp part (to 0.4 s) tightened the lips without taking less of them, so the highs sank by 2 to 3 dB.
+- **Measure from the key as well.** Lining notes up by their start hides how late they speak. From the key to nearly full level now takes about 45 ms.
 - **Slurs keep their own length of buzz** (`slurPeriods`), so they sound as they did. Stopped notes get a lighter tongue and slower breath, to start
   as gently as in PR 9.
 - **Breath noise** is made at the lips by the flow squared, dark (three low-passes at 500 Hz), and brightened by the steepening like the rest. That

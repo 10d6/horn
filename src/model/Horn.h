@@ -120,7 +120,7 @@ class Horn {
   double ratioOf(int tube) const;
   void hear(double after);
   void listen(float x);
-  float blow(float flow);
+  float blow(float flow, float puff);
   void refinger(int frames);
 
   const Filters* filters = nullptr;

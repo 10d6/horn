@@ -16,8 +16,8 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | **7. Bend, vibrato, glide, tunings** (done) | Bore and lips move together: PR 3 has it for scales, A4 and ±2 semitones of bend. Wide bends, glide between fingerings, a vibrato worth having | Notes stay in tune and don't jump to a neighbouring harmonic |
 | **8. The lips' vibrato and glissando** (done) | Added after listening to PR 7: vibrato made by the embouchure, and Glide by way of the natural notes instead of a slide | It sounds like a horn player, not a trombone. *Listening* |
 | **9. Hand-stopping** (done) | A continuous hand, open to half-stopped to stopped, on the smaller hand of KB §6.6 | A stopped note is in tune, sounds stopped and has the metallic edge. *Listening* |
-| **10. Room, placement, level** (this one) | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room. The whole synth louder | Level with other instruments, no clipping; a default room that suits it. *Listening* |
-| **11. Page, presets, section** | Final layout; solo and section presets; articulation keyswitches. In Poly each voice is another player, slightly different | |
+| **10. Room, placement, level** (done) | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room. The whole synth louder | Level with other instruments, no clipping; a default room that suits it. *Listening* |
+| **11. Players, presets, keyswitches** (this one) | Ensembles as synthkit multis, each player a different person in a different seat; solo presets; articulation keyswitches; the page in order | Four horns sound like four players. *Listening* |
 | **12. Performance and v0.1.0** | Worst case in the browser; the voice limit; SIMD or not; Ableton Live 11 | Tagged release |
 
 Gaps found in synthkit become small PRs there. What is learned here goes back
@@ -46,6 +46,7 @@ to instrument-research.
 | PR 9, first version | Stopped notes "aren't that loud but they have the quality of the horn being played loud" as they start; is that expected? | Partly: stopped horn is buzzy even when soft. But at mf a stopped note was as brilliant as an open one at ff, spoke in 56 ms instead of 80, and A2 burst by 33 dB for 0.3 s | Less extra breath below ff, a lighter tongue, none extra on the lowest |
 | PR 9 | "That sounds better!" But the voice is very quiet overall | A line at the default Dynamics was at -22 LUFS, peaks -15.5 dBFS (synthkit's Basic: -19 and -8) | PR 10: 8 dB louder |
 | PR 10, first version | Could be a little louder still; reverb at 30 %; Bell Away is subtle, and string-model's modelled mics would be better | Bell Away took under 4 dB off the treble at its default, 12.5 at most. A horn's bell differs by 20 dB and more from side to side | 3 dB louder, 30 %, and mics |
+| PR 10 | "The mics and their defaults sound great!" Will the ensemble be a synthkit multi? | | PR 11: yes |
 
 ## Known before starting
 
@@ -244,3 +245,17 @@ numbers only, not by ear.
 - **Open data for later:** TU Berlin's directivity database has a horn (CC BY-SA 4.0, SOFA files); it can't be reached from here.
 - **`dsp::Reverb::Settings`:** give every field, as API.md's example does. With only some set, the room was silent (which one was to blame wasn't looked into).
 - **Scenarios that check a note's end turn the room off,** and so must `stress.py` (`room.on=0`).
+
+## Learned in PR 11
+
+- **Ensembles are multis:** each player is a whole part with its own lips, seat and mics, in the shared room, and zones hand out a chord
+  (highest, rest, lowest). Poly stays for chords on one set of mics.
+- **Four copies of a part were one horn, four times as loud** (they differed by -46 dB). `player` picks a person and `player.loose` says how far
+  that person's tuning, strength, vibrato and timing differ. At 50 %, four players on C4 were up to 6.5 cents and 17 ms apart, and uncorrelated.
+  The sizes are judgement. At 0 (the default) nothing changes: PR 10's renders come out bit for bit the same.
+- **A late player must start on its own sample.** Rounded to a control block, an ensemble's loudness depended on the host's buffer by up to 7 dB,
+  since the players' phases met differently. `Player::render` now splits its block there. `--check` caught it.
+- **Omnis a metre apart hardly place a seat** left or right by level (1 to 3 dB), so the ensembles also pan their parts.
+- **Keyswitches** (C1 to G1) set controls, so the page shows what they did.
+- **`links` is in `synth.json`:** its order is permanent once released.
+- **The kit's reverb is about 1.4 dB louder at 96 kHz** than at 48, dry levels being equal. For synthkit.

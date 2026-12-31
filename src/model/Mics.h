@@ -1,7 +1,8 @@
 // A pair of microphones somewhere around the horn.
 //
 // Each hears the bell from its own direction and distance: how bright it is there
-// (BellDirections.h), how loud, and how much later than the other. The place is given as
+// (BellDirections.h), how loud, and how much later than the other. In an ensemble
+// each player has a seat, and the pair hears them from left to right. The place is given as
 // in 10d6/string-model: an angle round the player (0 in front, 90 on the player's left,
 // 180 behind), a height as an angle, and a distance, all as seen from the bell.
 //
@@ -26,6 +27,7 @@ class Mics {
     double angle = -90, height = 10, distance = 1.5;   // degrees, degrees, m
     double spacing = 0.3;                              // m between the two
     double turn = 0, tilt = 0;                         // the player's sway, degrees
+    double seat = 0;                                   // m to the right of where the mics aim, as they see it
   };
 
   void prepare(double sampleRate) {
@@ -53,7 +55,7 @@ class Mics {
     double lengths[2], power = 0;
     for (int e = 0; e < 2; ++e) {
       // Facing the horn, the left microphone is on the left.
-      const double s = (e == 0 ? -0.5 : 0.5) * p.spacing;
+      const double s = (e == 0 ? -0.5 : 0.5) * p.spacing - p.seat;
       const Vector m = {view.x * r + across.x * s, view.y * r + across.y * s, view.z * r};
       const double d = lengths[e] = std::sqrt(m.x * m.x + m.y * m.y + m.z * m.z);
       const double off = std::acos(std::clamp((m.x * bell.x + m.y * bell.y + m.z * bell.z) / d, -1.0, 1.0)) * 180 / 3.14159265358979323846;

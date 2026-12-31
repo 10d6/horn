@@ -1,0 +1,15 @@
+{
+  "synthkit": 1,
+  "synth": "french-horn",
+  "patchVersion": 1,
+  "name": "Echo Horn",
+  "params": {
+    "hand": 60,
+    "dynamics": 38,
+    "attack": 30,
+    "mic.angle": 0,
+    "mic.distance": 5,
+    "room.amount": 35,
+    "master": -0.7
+  }
+}

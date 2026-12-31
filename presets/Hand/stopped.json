@@ -1,0 +1,11 @@
+{
+  "synthkit": 1,
+  "synth": "french-horn",
+  "patchVersion": 1,
+  "name": "Stopped",
+  "params": {
+    "hand": 100,
+    "mic.angle": -110,
+    "master": 3
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "synthkit": 1,
+  "synth": "french-horn",
+  "patchVersion": 1,
+  "name": "Romantic",
+  "params": {
+    "dynamics": 42,
+    "attack": 35,
+    "slur": 0.03,
+    "vib.depth": 14,
+    "vib.delay": 0.5,
+    "mic.angle": -100,
+    "mic.distance": 2,
+    "room.amount": 38,
+    "master": -0.5
+  }
+}

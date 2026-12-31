@@ -1,0 +1,17 @@
+{
+  "synthkit": 1,
+  "synth": "french-horn",
+  "patchVersion": 1,
+  "name": "Hunting Call",
+  "params": {
+    "dynamics": 88,
+    "attack": 90,
+    "tongue": 1,
+    "settle.amount": 90,
+    "mic.angle": -140,
+    "mic.distance": 5,
+    "room.space": 1,
+    "room.amount": 30,
+    "master": -1
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "synthkit": 1,
+  "synth": "french-horn",
+  "patchVersion": 1,
+  "name": "Rips",
+  "params": {
+    "dynamics": 78,
+    "attack": 70,
+    "glide": 0.25,
+    "mic.angle": -125,
+    "mic.distance": 2
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "synthkit": 1,
+  "synth": "french-horn",
+  "patchVersion": 1,
+  "name": "Close",
+  "params": {
+    "mic.angle": -115,
+    "mic.distance": 0.5,
+    "mic.width": 30,
+    "room.amount": 15,
+    "room.space": 1,
+    "master": -3
+  }
+}

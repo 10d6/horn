@@ -146,10 +146,11 @@ class Drift {
 // A player's vibrato: pitch, and a little loudness with it, not quite regular.
 class Vibrato {
  public:
-  void start(double rate, std::uint32_t seed) {
+  // `anywhere`: it starts anywhere in its swing, so that no two players swing together.
+  void start(double rate, std::uint32_t seed, bool anywhere = false) {
     random.seed(seed);
     time = 0;
-    phase = 0;
+    phase = anywhere ? random.uniform() : 0;
     quicker.start(1.3, rate, random);
     wider.start(0.9, rate, random);
   }

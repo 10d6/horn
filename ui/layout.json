@@ -3,11 +3,12 @@
   "sections": [
     { "title": "Playing", "controls": [
       { "param": "dynamics", "size": "large", "info": "How loud the player blows, from pp to ff. The mod wheel (CC 1), a breath controller (CC 2) and an expression pedal (CC 11) all move it while a note sounds." },
-      { "param": "dynamics.vel", "label": "Velocity", "info": "How much a harder key plays louder. Turn it down to 0 with a breath controller or a pedal." },
+      { "param": "dynamics.vel", "label": "Vel to Loud", "info": "How much a harder key plays louder. Turn it down to 0 with a breath controller or a pedal." },
       { "param": "attack", "info": "From a breathed start to a hard-tongued one." },
-      { "param": "attack.vel", "label": "Velocity", "info": "How much a harder key tongues harder." },
+      { "param": "attack.vel", "label": "Vel to Attack", "info": "How much a harder key tongues harder." },
       { "param": "slur", "info": "In Legato: how long the lips and valves take from one note to the next when you play it before letting go of the last." },
       { "param": "hand", "size": "large", "info": "The right hand in the bell. 0 is its usual place. Up to 60% it closes the bell halfway: a veiled, distant sound. From 75% the bell is stopped: thin and nasal, and brassy when loud. The notes keep their pitch. A foot pedal (CC 4) moves it. Notes below F2 only go halfway." },
+      { "param": "tongue", "label": "Tongue All", "info": "In Legato: tongue every note, even when it is played before the last is let go." },
       { "param": "release", "info": "How long the breath takes to stop. A real player's notes end like about 0.2 to 0.3 s." }
     ] },
     { "title": "Vibrato", "controls": [
@@ -16,18 +17,22 @@
       { "param": "vib.rate", "label": "Rate" },
       { "param": "vib.delay", "label": "Delay", "info": "How long a tongued note is held before the vibrato grows. It goes on through a slur." }
     ] },
+    { "kit": "voices" },
     { "title": "Player", "controls": [
       { "param": "settle.amount", "label": "Settling", "info": "Notes start a little flat and slide into pitch. 100% is what was measured on a real horn, 0 is none." },
       { "param": "settle.speed", "label": "Speed", "info": "2x settles in half the time." },
       { "param": "settle.spread", "label": "Variation", "info": "How much the settling differs from note to note." },
       { "param": "wander", "info": "Slow unsteadiness of pitch, stronger on the lowest notes." },
-      { "param": "grain", "info": "Tiny differences from one cycle to the next, about 3 cents on a real horn. At 0 the horn sounds mechanical." }
+      { "param": "grain", "info": "Tiny differences from one cycle to the next, about 3 cents on a real horn. At 0 the horn sounds mechanical." },
+      { "param": "player", "type": "menu", "label": "Player", "info": "Who is playing, once Looseness is up. In an ensemble give each voice a player of its own." },
+      { "param": "player.loose", "label": "Looseness", "info": "How far each player keeps a tuning, a strength and a sense of time of their own. For ensembles and Poly: at 0 everyone plays exactly together." }
     ] },
     { "title": "Mics", "power": "mic.on", "controls": [
       { "param": "mic.angle", "label": "Angle", "size": "large", "info": "Where the mics stand around the player. 0: in front. The bell points backwards and to the player's right, so about -140 looks straight into it: bright and direct. -90, on the player's right, is balanced. In front and on the left (0 to 90) you hear the horn as an audience does: dark, and mostly by way of the room." },
       { "param": "mic.elevation", "label": "Elevation", "info": "The mics' height, as an angle seen from the bell. 0 is level with it, 90 straight overhead. The bell points a little down." },
       { "param": "mic.distance", "label": "Distance", "info": "How far the mics are from the bell. Further away there is more room. The level is matched, so it stays about as loud." },
       { "param": "mic.width", "label": "Width", "info": "How far apart the two mics are, up to 1 m. Close to the bell this makes a wide picture; at 0 the horn itself is in the middle, in mono." },
+      { "param": "mic.seat", "label": "Seat", "info": "In an ensemble: how far to the right (or left) of the others this player sits, as the mics see it." },
       { "param": "mic.sway", "label": "Sway", "info": "How much the player moves. The bell swings past the mics, so the tone is never quite still." }
     ] },
     { "title": "Room", "power": "room.on", "controls": [
@@ -38,7 +43,6 @@
       { "param": "room.predelay", "label": "Pre-delay" }
     ] },
     { "title": "EQ", "power": "eq.on", "wide": true, "controls": [{ "type": "eq", "prefix": "eq." }] },
-    { "kit": "voices" },
     { "kit": "lfo1", "title": "LFO" },
     { "kit": "modMatrix", "wide": true }
   ],

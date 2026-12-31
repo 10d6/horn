@@ -1,0 +1,15 @@
+{
+  "synthkit": 1,
+  "synth": "french-horn",
+  "patchVersion": 1,
+  "name": "Horn Chords",
+  "params": {
+    "voiceMode": 2,
+    "player.loose": 50,
+    "dynamics": 45,
+    "mic.angle": -60,
+    "mic.distance": 3,
+    "mic.width": 100,
+    "room.amount": 35
+  }
+}

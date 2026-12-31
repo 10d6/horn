@@ -1,0 +1,10 @@
+{
+  "synthkit": 1,
+  "synth": "french-horn",
+  "patchVersion": 1,
+  "name": "Breath Controller",
+  "params": {
+    "dynamics": 0,
+    "dynamics.vel": 0
+  }
+}

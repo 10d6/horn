@@ -1,0 +1,12 @@
+{
+  "synthkit": 1,
+  "synth": "french-horn",
+  "patchVersion": 1,
+  "name": "From the Audience",
+  "params": {
+    "mic.angle": 0,
+    "mic.distance": 4,
+    "room.amount": 35,
+    "master": -4
+  }
+}

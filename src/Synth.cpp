@@ -19,12 +19,13 @@ struct FrenchHorn;
 // the last one rings out, so nothing clicks. With Glide it goes there by way of the
 // tube's natural notes.
 struct Player : Voice {
-  explicit Player(FrenchHorn& s) : synth(s) {}
+  Player(FrenchHorn& s, int n) : synth(s), chair(n) {}
 
   void prepare(const PrepareInfo& info) override;
   void start(const NoteOn& n, const StartInfo& s) override;
-  void release() override { held = false; }
+  void release() override { held = false; sinceRelease = 0; }
   void render(VoiceContext& ctx, Buffer& out) override;
+  void renderPart(VoiceContext& ctx, Buffer& out, int from, int frames);
   bool active() const override;
 
   FrenchHorn& synth;
@@ -37,6 +38,14 @@ struct Player : Voice {
   std::array<Instrument, 3> instruments;
   int playing = -1;             // which one has the note
   bool held = false, waiting = false, slurred = false;
+  bool fresh = false;           // the note hasn't been looked at yet
+  const int chair;              // which of the synth's voices this is: in Poly each is another player
+  // Players aren't machines: with `player.loose` each has a tuning, a strength and a sense of time of
+  // their own, and no two notes are quite alike.
+  int lag = 0, elapsed = 0, sinceRelease = 0;      // samples: how late this note comes (and ends), and how long ago the keys moved
+  double tuning = 0, stronger = 0, faster = 1;     // semitones; of loudness; of the vibrato's rate
+  double nextTuning = 0;
+  double sounded = 60;          // the pitch last given to the horn
   double pitch = 60;            // the kit's: with bend, glide and modulation, semitones from A = 440
   double key = 60, aim = 60;    // the last note's own pitch, and the new one's
   double off = 0;               // what bend and modulation add to it
@@ -51,10 +60,10 @@ struct Player : Voice {
 };
 
 struct FrenchHorn : Synth {
-  Param dynamics, velLoudness, attack, velAttack, slur, release, hand;
+  Param dynamics, velLoudness, attack, velAttack, slur, release, hand, tongue;
   Param vibDepth, vibTouch, vibRate, vibDelay;
-  Param settling, speed, spread, wander, grain;
-  Param micOn, micAngle, micHeight, micDistance, micWidth, sway;
+  Param settling, speed, spread, wander, grain, player, loose;
+  Param micOn, micAngle, micHeight, micDistance, micWidth, sway, seat;
   Param roomOn, space, amount, decay, damping, predelay;
   Param eqOn, eqHp, eqHpSlope, eqLp, eqLpSlope, eqFreq[dsp::kEqBands], eqGain[dsp::kEqBands], eqQ[dsp::kEqBands];
 
@@ -67,6 +76,7 @@ struct FrenchHorn : Synth {
     slur = b.add("slur").name("Slur").range(0.01, 0.06).def(0.02).unit("s").group("Playing");
     release = b.add("release").name("Release").range(0.06, 0.8).log().def(0.2).unit("s").group("Playing");
     hand = b.add("hand").name("Hand").range(0, 100).def(0).unit("%").smoothing(30).modulatable().group("Playing").cc(4);   // foot controller
+    tongue = b.add("tongue").name("Tongue Every Note").toggle().def(0).group("Playing");
     vibDepth = b.add("vib.depth").name("Vibrato Depth").range(0, 40).def(0).unit("ct").modulatable().group("Vibrato");
     vibTouch = b.add("vib.touch").name("Aftertouch to Vibrato").range(0, 40).def(20).unit("ct").group("Vibrato");
     vibRate = b.add("vib.rate").name("Vibrato Rate").range(3, 8).def(5.2).unit("Hz").modulatable().group("Vibrato");
@@ -76,12 +86,15 @@ struct FrenchHorn : Synth {
     spread = b.add("settle.spread").name("Settling Variation").range(0, 100).def(25).unit("%").group("Player");
     wander = b.add("wander").name("Wander").range(0, 6).def(1).unit("ct").modulatable().group("Player");
     grain = b.add("grain").name("Grain").range(0, 10).def(3).unit("ct").modulatable().group("Player");
+    player = b.add("player").name("Player").choices({"1", "2", "3", "4", "5", "6", "7", "8"}).def(0).group("Player");
+    loose = b.add("player.loose").name("Looseness").range(0, 100).def(0).unit("%").group("Player");
     micOn = b.add("mic.on").name("Mics On").toggle().def(1).group("Mics");
     micAngle = b.add("mic.angle").name("Mic Angle").range(-180, 180).def(-90).unit("°").smoothing(30).modulatable().group("Mics");
     micHeight = b.add("mic.elevation").name("Mic Elevation").range(-30, 90).def(10).unit("°").smoothing(30).modulatable().group("Mics");
     micDistance = b.add("mic.distance").name("Mic Distance").range(horn::Mics::kNearest, horn::Mics::kFarthest).log().def(1.5).unit("m").smoothing(30).modulatable().group("Mics");
     micWidth = b.add("mic.width").name("Stereo Width").range(0, 100).def(50).unit("%").group("Mics");
     sway = b.add("mic.sway").name("Sway").range(0, 100).def(30).unit("%").group("Mics");
+    seat = b.add("mic.seat").name("Seat").range(-5, 5).def(0).unit("m").smoothing(30).group("Mics");
     roomOn = b.add("room.on").name("Room On").toggle().def(1).group("Room");
     std::vector<std::string> spaces;
     for (const auto& r : dsp::kReverbSpaces) spaces.emplace_back(r.name);
@@ -106,7 +119,10 @@ struct FrenchHorn : Synth {
     }
   }
 
-  std::unique_ptr<Voice> makeVoice() override { return std::make_unique<Player>(*this); }
+  std::unique_ptr<Voice> makeVoice() override { return std::make_unique<Player>(*this, chairs++); }
+  int chairs = 0;
+
+  void processEvents(EventContext& ctx) override;
 
   void prepare(const PrepareInfo& info) override;
   void processGlobal(GlobalContext& ctx, Buffer& io) override;
@@ -138,13 +154,26 @@ void Player::prepare(const PrepareInfo& info) {
     i.gain = i.fade = 0;
   }
   playing = -1;
-  held = waiting = false;
+  held = waiting = fresh = false;
+  tuning = nextTuning = stronger = 0;
+  lag = 0;
+  faster = 1;
+}
+
+// A number for a player, much the same as a normal one, always the same for the same player.
+static double trait(int player, int which) {
+  horn::Random r;
+  r.seed(static_cast<std::uint32_t>(player * 101 + which * 7919 + 13));
+  r.uniform();
+  return std::clamp(static_cast<double>(r.normal()), -1.5, 1.5);
 }
 
 // The note begins in render(), where the parameters can be read.
 void Player::start(const NoteOn& n, const StartInfo& s) {
   velocity = n.vel;
   slurred = s.legato;
+  fresh = true;
+  elapsed = 0;
   aim = s.pitch;
   held = waiting = true;
 }
@@ -157,28 +186,62 @@ bool Player::active() const {
 }
 
 void Player::render(VoiceContext& ctx, Buffer& out) {
+  if (fresh) {   // who plays it, and how
+    fresh = false;
+    if (ctx.on(synth.tongue)) slurred = false;
+    const double much = ctx.get(synth.loose) / 100;
+    const int who = ctx.choice(synth.player) + chair;
+    const auto chance = [this] { return std::clamp(std::sqrt(-2 * std::log(rng().uniform() + 1e-9)) * std::cos(6.2831853 * rng().uniform()), -2.0, 2.0); };
+    if (much > 0) {
+      for (int i = 0; i < ctx.choice(synth.player) * 7; ++i) rng().uniform();   // the kit gives every part of a multi the same chances
+      nextTuning = much * (0.07 * trait(who, 1) + 0.04 * chance());
+      lag = static_cast<int>(std::clamp(much * (0.018 + 0.008 * trait(who, 2) + 0.009 * chance()), 0.0, 0.04) * sampleRate);
+      stronger = much * (0.12 * trait(who, 3) + 0.05 * chance());
+      faster = 1 + 0.08 * much * trait(who, 4);
+    } else {
+      nextTuning = stronger = 0;
+      lag = 0;
+      faster = 1;
+    }
+  }
+
+  // A late player's note starts and ends on its own sample, wherever the blocks fall.
+  for (int from = 0; from < out.frames;) {
+    int n = out.frames - from;
+    if (waiting && elapsed < lag) n = std::min(n, lag - elapsed);
+    if (!held && sinceRelease < lag) n = std::min(n, lag - sinceRelease);
+    renderPart(ctx, out, from, n);
+    from += n;
+  }
+}
+
+void Player::renderPart(VoiceContext& ctx, Buffer& out, int from, int frames) {
+  const double seconds = frames / sampleRate;
   // Velocity bends the dynamics knob's travel, so its ends stay pp and ff.
   const float touch = velocity - 0.63f;   // 80 of 127 changes nothing
   const float knob = ctx.get(synth.dynamics) / 100, bend = 9 * touch * ctx.get(synth.velLoudness) / 100;
-  touched += (ctx.aftertouch() - touched) * (1 - std::exp(-out.frames / (0.05f * sampleRate)));
-  vibrato.advance(out.frames, sampleRate, ctx.get(synth.vibDepth) + touched * ctx.get(synth.vibTouch), ctx.get(synth.vibRate), ctx.get(synth.vibDelay),
+  touched += (ctx.aftertouch() - touched) * (1 - std::exp(-frames / (0.05f * sampleRate)));
+  vibrato.advance(frames, sampleRate, ctx.get(synth.vibDepth) + touched * ctx.get(synth.vibTouch), ctx.get(synth.vibRate) * faster, ctx.get(synth.vibDelay),
                   playing < 0 ? 0 : instruments[static_cast<std::size_t>(playing)].horn.pullReach());
-  const double loudness = 2 * std::pow(std::max(knob, 0.f), std::exp2(-bend));
+  const double loudness = std::clamp(2 * std::pow(std::max(knob, 0.f), std::exp2(-bend)) + stronger, 0.0, 2.0);
 
   const double hand = ctx.get(synth.hand) / 100;
 
   // Scales, A4, bend, glide and modulation, all in one.
-  const double last = pitch, seconds = out.frames / sampleRate;
+  const double last = pitch;
   pitch = 69 + 12 * std::log2(ctx.pitchHz() / 440);
-  if (waiting) {
+  const bool late = waiting && elapsed < lag;   // the key is down, but this player isn't there yet
+  if (waiting && elapsed == 0) {
     // With Glide the pitch is still where it was, though the key has changed.
     gliding = std::abs(pitch - last) < 0.5 && std::abs(aim - key) >= 0.5;
     if (gliding) glissando.start(pitch - off, aim, !slurred);
     key = aim;
     still = left = 0;
   }
+  elapsed = std::min(elapsed + frames, 1 << 24);
+  if (!late && waiting) tuning = nextTuning;
   bool step = false;
-  if (gliding) {
+  if (gliding && !late) {
     step = glissando.advance(pitch - off, seconds);
     still = waiting || (pitch - last) * (key - (pitch - off)) > 0 ? 0 : still + seconds;
     if (glissando.last() && !step && (std::abs(pitch - off - key) < 0.02 || still > 0.03)) {
@@ -190,15 +253,22 @@ void Player::render(VoiceContext& ctx, Buffer& out) {
     off = pitch - key;
     left *= std::exp(-seconds / 0.03);
   }
-  const double sounding = gliding ? glissando.note() + off : pitch + left;
+  const double sounding = late ? sounded : (gliding ? glissando.note() + off : pitch + left) + tuning;
+  sounded = sounding;
   const bool inRange = sounding > horn::kLowestNote - 0.5 && sounding < horn::kHighestNote + 0.5;
 
-  if (waiting && slurred && playing >= 0 && instruments[static_cast<std::size_t>(playing)].horn.blowing() &&
+  if (late) {
+    if (playing >= 0) {
+      auto& now = instruments[static_cast<std::size_t>(playing)].horn;
+      now.set(loudness, sounding, frames);
+      now.pull(vibrato.cents(), frames);
+    }
+  } else if (waiting && slurred && playing >= 0 && instruments[static_cast<std::size_t>(playing)].horn.blowing() &&
       (inRange || gliding)) {
     waiting = false;
     auto& now = instruments[static_cast<std::size_t>(playing)].horn;
     now.setHand(hand);
-    if (gliding && !step) now.set(loudness, sounding, out.frames);
+    if (gliding && !step) now.set(loudness, sounding, frames);
     else now.slur(sounding, loudness, ctx.get(synth.slur));
     now.setUnsteadiness(ctx.get(synth.wander), ctx.get(synth.grain));
   } else if (waiting) {
@@ -224,8 +294,8 @@ void Player::render(VoiceContext& ctx, Buffer& out) {
       style.spread = ctx.get(synth.spread) / 100;
       style.wander = ctx.get(synth.wander);
       style.grain = ctx.get(synth.grain);
-      const auto seed = static_cast<std::uint32_t>(rng().uniform() * 2147483648.0);
-      vibrato.start(sampleRate, seed + 1);
+      const auto seed = static_cast<std::uint32_t>(rng().uniform() * 2147483648.0) + static_cast<std::uint32_t>(ctx.choice(synth.player)) * 2654435761u;
+      vibrato.start(sampleRate, seed + 1, ctx.get(synth.loose) > 0);
       now.horn.reset();
       now.horn.setHand(hand);
       now.horn.start(sounding, loudness, style, seed);
@@ -237,22 +307,45 @@ void Player::render(VoiceContext& ctx, Buffer& out) {
     auto& now = instruments[static_cast<std::size_t>(playing)].horn;
     now.setHand(hand);
     if (step) now.slur(sounding, loudness, ctx.get(synth.slur));
-    else now.set(loudness, sounding, out.frames);
-    now.pull(vibrato.cents(), out.frames);
+    else now.set(loudness, sounding, frames);
+    now.pull(vibrato.cents(), frames);
     now.setUnsteadiness(ctx.get(synth.wander), ctx.get(synth.grain));
   }
-  if (!held && playing >= 0) instruments[static_cast<std::size_t>(playing)].horn.stop(ctx.get(synth.release));
+  if (!held && !waiting && sinceRelease >= lag && playing >= 0) instruments[static_cast<std::size_t>(playing)].horn.stop(ctx.get(synth.release));
+  if (!held) sinceRelease = std::min(sinceRelease + frames, 1 << 24);
 
   for (auto& i : instruments) {
     if (i.gain <= 0 || !i.horn.sounding()) continue;
     float sound[horn::Horn::kMaxFrames];
-    i.horn.render(sound, out.frames);
+    i.horn.render(sound, frames);
     const bool current = playing >= 0 && &i == &instruments[static_cast<std::size_t>(playing)];
-    const float step = current ? (outputLevel(loudness) - i.level) / static_cast<float>(out.frames) : 0;
-    for (int k = 0; k < out.frames; ++k) {
+    const float step = current ? (outputLevel(loudness) - i.level) / static_cast<float>(frames) : 0;
+    for (int k = 0; k < frames; ++k) {
       i.level += step;
-      out.add(k, sound[k] * i.gain * i.level);
+      out.add(from + k, sound[k] * i.gain * i.level);
       if (i.fade > 0) i.gain = std::max(0.f, i.gain - i.fade);
+    }
+  }
+}
+
+// The keys below the horn's range set a control each (synth.json has their names).
+void FrenchHorn::processEvents(EventContext& ctx) {
+  for (auto& e : ctx.in()) {
+    if (!e.keyswitch) {
+      ctx.out(e);
+      continue;
+    }
+    if (!e.isNoteOn()) continue;
+    switch (e.note) {
+      case 24: ctx.setParam(hand, 0); break;
+      case 25: ctx.setParam(hand, 60); break;
+      case 26: ctx.setParam(hand, 100); break;
+      case 27: ctx.setParam(tongue, 0); break;
+      case 28: ctx.setParam(tongue, 1); break;
+      case 29: ctx.setParam(attack, 15); break;
+      case 30: ctx.setParam(attack, 50); break;
+      case 31: ctx.setParam(attack, 90); break;
+      default: break;
     }
   }
 }
@@ -312,7 +405,7 @@ void FrenchHorn::processGlobal(GlobalContext& ctx, Buffer& io) {
   const bool shared = ctx.bus().shared, wanted = ctx.on(roomOn) && !ctx.fxBypassed();
   if (shared) {
     Buffer send = ctx.send();
-    for (int i = 0; i < n; ++i) send.add(i, io.left[i], io.right[i]);
+    for (int i = 0; i < n; ++i) send.add(i, io.left[i] * makeUp, io.right[i] * makeUp);
   }
   roomFx.set(wanted);
   micFx.set(ctx.on(micOn));
@@ -333,15 +426,17 @@ void FrenchHorn::processGlobal(GlobalContext& ctx, Buffer& io) {
   if (micFx.active()) {
     // The player isn't still: a few slow swings that never line up.
     swayed += n / static_cast<double>(rate);
+    const double when = swayed + 17.3 * ctx.choice(player);
     const double much = ctx.get(sway) / 100 * 8;   // degrees
     horn::Mics::Place p;
     p.angle = ctx.get(micAngle);
     p.height = ctx.get(micHeight);
     p.distance = ctx.get(micDistance);
     p.spacing = ctx.get(micWidth) / 100;
-    p.turn = much * (0.6 * std::sin(1.13 * swayed) + 0.4 * std::sin(2.71 * swayed + 1));
-    p.tilt = 0.5 * much * (0.6 * std::sin(0.83 * swayed + 2) + 0.4 * std::sin(2.09 * swayed));
-    const float direct = static_cast<float>(mics.place(p)), room = shared ? 0 : gain[n - 1] / kWet;
+    p.seat = ctx.get(seat);
+    p.turn = much * (0.6 * std::sin(1.13 * when) + 0.4 * std::sin(2.71 * when + 1));
+    p.tilt = 0.5 * much * (0.6 * std::sin(0.83 * when + 2) + 0.4 * std::sin(2.09 * when));
+    const float direct = static_cast<float>(mics.place(p)), room = (shared ? ctx.bus().wetGain : gain[n - 1]) / kWet;
     const float behind = kRoomPower[static_cast<std::size_t>(ctx.choice(space))] * room * room;
     up = std::min(std::sqrt((1 + behind) / (direct + behind)), 4.f);   // at most 12 dB: the peaks of a far room would clip
     float one[kControlBlock], left[kControlBlock], right[kControlBlock];

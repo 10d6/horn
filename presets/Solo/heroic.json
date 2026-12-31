@@ -1,0 +1,14 @@
+{
+  "synthkit": 1,
+  "synth": "french-horn",
+  "patchVersion": 1,
+  "name": "Heroic",
+  "params": {
+    "dynamics": 80,
+    "attack": 75,
+    "mic.angle": -140,
+    "mic.distance": 2.5,
+    "room.amount": 35,
+    "master": -0.5
+  }
+}

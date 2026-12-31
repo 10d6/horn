@@ -1,0 +1,15 @@
+{
+  "synthkit": 1,
+  "synth": "french-horn",
+  "patchVersion": 1,
+  "name": "Stopped, Biting",
+  "params": {
+    "hand": 100,
+    "dynamics": 92,
+    "attack": 100,
+    "release": 0.12,
+    "tongue": 1,
+    "mic.angle": -130,
+    "master": -1
+  }
+}

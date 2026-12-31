@@ -1,0 +1,101 @@
+{
+  "format": "sk.multi",
+  "version": 1,
+  "synth": "french-horn",
+  "name": "Four Horns",
+  "parts": [
+    {
+      "preset": "init",
+      "level": -8,
+      "params": {
+        "player": "1",
+        "player.loose": 50,
+        "mic.angle": -60,
+        "mic.distance": 3,
+        "mic.width": 100,
+        "mic.seat": -2.4
+      },
+      "pan": -0.5
+    },
+    {
+      "preset": "init",
+      "level": -8,
+      "params": {
+        "player": "2",
+        "player.loose": 50,
+        "mic.angle": -60,
+        "mic.distance": 3,
+        "mic.width": 100,
+        "mic.seat": -0.8
+      },
+      "pan": -0.12
+    },
+    {
+      "preset": "init",
+      "level": -8,
+      "params": {
+        "player": "3",
+        "player.loose": 50,
+        "mic.angle": -60,
+        "mic.distance": 3,
+        "mic.width": 100,
+        "mic.seat": 0.8
+      },
+      "pan": 0.25
+    },
+    {
+      "preset": "init",
+      "level": -8,
+      "params": {
+        "player": "4",
+        "player.loose": 50,
+        "mic.angle": -60,
+        "mic.distance": 3,
+        "mic.width": 100,
+        "mic.seat": 2.4
+      },
+      "pan": 0.6
+    }
+  ],
+  "zones": [
+    {
+      "part": 0,
+      "key": [
+        35,
+        77
+      ]
+    },
+    {
+      "part": 1,
+      "key": [
+        35,
+        77
+      ]
+    },
+    {
+      "part": 2,
+      "key": [
+        35,
+        77
+      ]
+    },
+    {
+      "part": 3,
+      "key": [
+        35,
+        77
+      ]
+    }
+  ],
+  "bus": {
+    "on": true,
+    "space": "Hall",
+    "level": -9,
+    "decay": 1,
+    "size": 1,
+    "damping": 50,
+    "predelay": 15,
+    "lowCut": 60,
+    "highCut": 12000
+  }
+}

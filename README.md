@@ -39,6 +39,13 @@ and much of what you hear is the room. *Distance* brings the room in.
 
 **Room:** *Amount* sets how much of it there is at 1.5 m.
 
+**Ensembles** are in the sound menu's multis: *Four Horns* (unison), *Horns in Octaves*,
+*Horn Choir* (shares a chord out) and *Solo and Horns*. To make your own, add voices, give
+each its own *Player* and *Seat*, and turn up *Looseness*. *Link* moves them all with one knob.
+
+**Keyswitches,** below the horn's range: C1 open, C♯1 half-stopped, D1 stopped, D♯1 slurred,
+E1 every note tongued, F1 soft, F♯1 plain and G1 hard attacks.
+
 **Loudness** follows the Dynamics knob while a note sounds: the mod wheel (CC 1),
 a breath controller (CC 2) or an expression pedal (CC 11) moves it. Velocity adds
 to it, and sets how hard the note is tongued. With a breath controller, turn

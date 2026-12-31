@@ -6,10 +6,19 @@
   "pluginCode": "Horn",
   "vendorCode": "Tend",
   "patchVersion": 1,
-  "defaultZone": { "key": [35, 77] },
+  "defaultZone": {
+    "key": [
+      35,
+      77
+    ]
+  },
   "features": {
     "voices": 8,
-    "voiceModes": ["legato", "mono", "poly"],
+    "voiceModes": [
+      "legato",
+      "mono",
+      "poly"
+    ],
     "standardEnvelopes": 0,
     "ampEnv": false,
     "standardLfos": 1,
@@ -19,5 +28,50 @@
     "sustainPedal": false,
     "counter": false,
     "echo": false
+  },
+  "categories": [
+    "Solo",
+    "Hand",
+    "Players"
+  ],
+  "keyswitches": {
+    "lo": 24,
+    "hi": 31,
+    "names": {
+      "24": "Open",
+      "25": "Half-stopped",
+      "26": "Stopped",
+      "27": "Slurred",
+      "28": "Tongued",
+      "29": "Soft attack",
+      "30": "Plain attack",
+      "31": "Hard attack"
+    }
+  },
+  "links": {
+    "params": [
+      "dynamics",
+      "attack",
+      "hand",
+      "tongue",
+      "release",
+      "slur",
+      "vib.depth",
+      "vib.touch",
+      "vib.rate",
+      "player.loose",
+      "mic.angle",
+      "mic.elevation",
+      "mic.distance",
+      "mic.width"
+    ],
+    "default": [
+      "dynamics",
+      "hand",
+      "tongue",
+      "attack",
+      "mic.angle",
+      "mic.distance"
+    ]
   }
 }

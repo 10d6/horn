@@ -1,12 +1,37 @@
 {
  "patch": "init",
- "params": { "room.amount": 70, "room.facing": 100, "eq.on": 1, "eq.low.gain": -4 },
+ "params": {
+  "room.amount": 70,
+  "eq.on": 1,
+  "eq.low.gain": -4,
+  "mic.angle": 0,
+  "mic.distance": 6
+ },
  "length": 8.0,
  "events": [
-  { "t": 0, "on": 60, "vel": 80 },
-  { "t": 0.8, "on": 67, "vel": 80 },
-  { "t": 0.85, "off": 60 },
-  { "t": 1.6, "off": 67 }
+  {
+   "t": 0,
+   "on": 60,
+   "vel": 80
+  },
+  {
+   "t": 0.8,
+   "on": 67,
+   "vel": 80
+  },
+  {
+   "t": 0.85,
+   "off": 60
+  },
+  {
+   "t": 1.6,
+   "off": 67
+  }
  ],
- "expect": { "soundBy": 0.12, "silentAfter": 7.8, "peakBelow": -3, "limiterBelow": 0.5 }
+ "expect": {
+  "soundBy": 0.12,
+  "silentAfter": 7.8,
+  "peakBelow": -3,
+  "limiterBelow": 0.5
+ }
 }

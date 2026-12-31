@@ -6,6 +6,7 @@
 
 #include "model/Glissando.h"
 #include "model/Horn.h"
+#include "model/Mics.h"
 
 using namespace sk;
 
@@ -53,7 +54,8 @@ struct FrenchHorn : Synth {
   Param dynamics, velLoudness, attack, velAttack, slur, release, hand;
   Param vibDepth, vibTouch, vibRate, vibDelay;
   Param settling, speed, spread, wander, grain;
-  Param roomOn, space, amount, decay, damping, predelay, facing;
+  Param micOn, micAngle, micHeight, micDistance, micWidth, sway;
+  Param roomOn, space, amount, decay, damping, predelay;
   Param eqOn, eqHp, eqHpSlope, eqLp, eqLpSlope, eqFreq[dsp::kEqBands], eqGain[dsp::kEqBands], eqQ[dsp::kEqBands];
 
   void defineParams(ParamBuilder& b) override {
@@ -74,15 +76,20 @@ struct FrenchHorn : Synth {
     spread = b.add("settle.spread").name("Settling Variation").range(0, 100).def(25).unit("%").group("Player");
     wander = b.add("wander").name("Wander").range(0, 6).def(1).unit("ct").modulatable().group("Player");
     grain = b.add("grain").name("Grain").range(0, 10).def(3).unit("ct").modulatable().group("Player");
+    micOn = b.add("mic.on").name("Mics On").toggle().def(1).group("Mics");
+    micAngle = b.add("mic.angle").name("Mic Angle").range(-180, 180).def(-90).unit("°").smoothing(30).modulatable().group("Mics");
+    micHeight = b.add("mic.elevation").name("Mic Elevation").range(-30, 90).def(10).unit("°").smoothing(30).modulatable().group("Mics");
+    micDistance = b.add("mic.distance").name("Mic Distance").range(horn::Mics::kNearest, horn::Mics::kFarthest).log().def(1.5).unit("m").smoothing(30).modulatable().group("Mics");
+    micWidth = b.add("mic.width").name("Stereo Width").range(0, 100).def(50).unit("%").group("Mics");
+    sway = b.add("mic.sway").name("Sway").range(0, 100).def(30).unit("%").group("Mics");
     roomOn = b.add("room.on").name("Room On").toggle().def(1).group("Room");
     std::vector<std::string> spaces;
     for (const auto& r : dsp::kReverbSpaces) spaces.emplace_back(r.name);
     space = b.add("room.space").name("Space").choices(spaces).def(2).group("Room");
-    amount = b.add("room.amount").name("Room Amount").range(0, 100).def(50).unit("%").modulatable().group("Room").cc(91);
+    amount = b.add("room.amount").name("Room Amount").range(0, 100).def(30).unit("%").modulatable().group("Room").cc(91);
     decay = b.add("room.decay").name("Room Decay").range(0.25, 4).log().def(1).unit("x").group("Room");
     damping = b.add("room.damping").name("Room Damping").range(0, 100).def(50).unit("%").group("Room");
     predelay = b.add("room.predelay").name("Room Pre-delay").range(0, 100).def(15).unit("ms").group("Room");
-    facing = b.add("room.facing").name("Bell Away").range(0, 100).def(30).unit("%").smoothing(30).group("Room");
 
     const std::vector<std::string> slopes(std::begin(dsp::kEqSlopeNames), std::end(dsp::kEqSlopeNames));
     eqOn = b.add("eq.on").name("EQ On").toggle().def(0).group("EQ");
@@ -107,7 +114,10 @@ struct FrenchHorn : Synth {
   dsp::Reverb reverb;
   dsp::Eq eq;
   dsp::FxSwitch roomFx, eqFx;
-  float turned[2] = {};    // the lows of the direct sound, left and right
+  horn::Mics mics;
+  dsp::FxSwitch micFx;
+  float makeUp = 1;        // for the mics' place, smoothed
+  double swayed = 0;       // s, for the sway
   float crowd = 1;         // the gain for so many players at once, smoothed
 };
 
@@ -115,7 +125,7 @@ struct FrenchHorn : Synth {
 // recorded a comfortable line sits far below other instruments. So all of it is raised, and
 // ff a little less: one loud note peaks just under full scale.
 static float outputLevel(double loudness) {
-  const double db = -6 - 2.5 * std::clamp(loudness - 1, 0.0, 1.0);
+  const double db = -3.5 - 4.5 * std::clamp(loudness - 1, 0.0, 1.0);
   return static_cast<float>(std::pow(10, db / 20));
 }
 static constexpr float kHandOver = 0.04f;   // s: how long a replaced note takes to go
@@ -252,16 +262,18 @@ void FrenchHorn::prepare(const PrepareInfo& info) {
   eq.prepare(info.sampleRate);
   roomFx.prepare(info.sampleRate);
   eqFx.prepare(info.sampleRate);
-  turned[0] = turned[1] = 0;
+  mics.prepare(info.sampleRate);
+  micFx.prepare(info.sampleRate);
+  makeUp = 1;
+  swayed = 0;
   crowd = 1;
 }
 
-// The room. A horn's bell points behind the player, so in front of it the highs come
-// mostly by way of the room: that hears the bell in full, and the direct sound is turned
-// away by `room.facing`. Measured above 1 kHz, the front is over 12 dB below the bell's side
-// (Paetynen & Lokki 2010, Meyer).
-static constexpr float kFrontDb = -12.5f, kFrontHz = 1000;
+// The room hears the bell from every side at once, and that is the horn as the model has it.
+// The microphones hear it from one (model/Mics.h), so behind the bell or far off there is more room.
 static constexpr float kWet = 0.4f;          // at 100 % the room is about as loud as the horn; the amount is squared
+// The room's power against the horn's at 1.5 m, at 100 % (measured, a line in each space, and a third more, as its peaks stand out).
+static constexpr float kRoomPower[] = {1.9f, 1.4f, 2.1f, 1.2f, 1.5f};
 
 void FrenchHorn::processGlobal(GlobalContext& ctx, Buffer& io) {
   const int n = std::min(io.frames, kControlBlock);
@@ -303,27 +315,50 @@ void FrenchHorn::processGlobal(GlobalContext& ctx, Buffer& io) {
     for (int i = 0; i < n; ++i) send.add(i, io.left[i], io.right[i]);
   }
   roomFx.set(wanted);
+  micFx.set(ctx.on(micOn));
   float inL[kControlBlock], inR[kControlBlock], wetL[kControlBlock], wetR[kControlBlock], gain[kControlBlock];
   const Ramp mix = ctx.ramp(amount);
-  const float turn = 1 - std::pow(10.f, kFrontDb * ctx.get(facing) / 100 / 20), low = 1 - std::exp(-2 * 3.14159265f * kFrontHz / rate);
   bool on = false;
   for (int i = 0; i < n; ++i) {
-    const float m = std::max(mix.at(i), 0.f) * 0.01f, fx = roomFx.next();
-    gain[i] = kWet * m * m * fx;
+    const float m = std::max(mix.at(i), 0.f) * 0.01f;
+    gain[i] = kWet * m * m * roomFx.next();
     on = on || (gain[i] > 0 && !shared);
     inL[i] = on ? io.left[i] : 0;
     inR[i] = on ? io.right[i] : 0;
-    const float away = 1 - turn * fx;
-    turned[0] += (io.left[i] - turned[0]) * low;
-    turned[1] += (io.right[i] - turned[1]) * low;
-    io.left[i] = turned[0] + (io.left[i] - turned[0]) * away;
-    io.right[i] = turned[1] + (io.right[i] - turned[1]) * away;
+  }
+
+  // The microphones, and a hand on the fader: wherever they are, the whole is about as loud.
+  float up = 1;
+  if (micFx.stopped()) mics.reset();
+  if (micFx.active()) {
+    // The player isn't still: a few slow swings that never line up.
+    swayed += n / static_cast<double>(rate);
+    const double much = ctx.get(sway) / 100 * 8;   // degrees
+    horn::Mics::Place p;
+    p.angle = ctx.get(micAngle);
+    p.height = ctx.get(micHeight);
+    p.distance = ctx.get(micDistance);
+    p.spacing = ctx.get(micWidth) / 100;
+    p.turn = much * (0.6 * std::sin(1.13 * swayed) + 0.4 * std::sin(2.71 * swayed + 1));
+    p.tilt = 0.5 * much * (0.6 * std::sin(0.83 * swayed + 2) + 0.4 * std::sin(2.09 * swayed));
+    const float direct = static_cast<float>(mics.place(p)), room = shared ? 0 : gain[n - 1] / kWet;
+    const float behind = kRoomPower[static_cast<std::size_t>(ctx.choice(space))] * room * room;
+    up = std::min(std::sqrt((1 + behind) / (direct + behind)), 4.f);   // at most 12 dB: the peaks of a far room would clip
+    float one[kControlBlock], left[kControlBlock], right[kControlBlock];
+    for (int i = 0; i < n; ++i) one[i] = 0.5f * (io.left[i] + io.right[i]);
+    mics.process(one, left, right, n);
+    for (int i = 0; i < n; ++i) {
+      const float w = micFx.next();
+      io.left[i] += (left[i] - io.left[i]) * w;
+      io.right[i] += (right[i] - io.right[i]) * w;
+    }
   }
   const dsp::Reverb::Settings st{ctx.choice(space), ctx.get(decay), 1, ctx.get(damping), ctx.get(predelay), 0, 60, 12000, on};
-  if (!reverb.process(st, inL, inR, wetL, wetR, n)) return;
+  const bool ringing = reverb.process(st, inL, inR, wetL, wetR, n);
   for (int i = 0; i < n; ++i) {
-    io.left[i] += gain[i] * wetL[i];
-    io.right[i] += gain[i] * wetR[i];
+    makeUp += (up - makeUp) * follow;
+    io.left[i] = makeUp * (io.left[i] + (ringing ? gain[i] * wetL[i] : 0));
+    io.right[i] = makeUp * (io.right[i] + (ringing ? gain[i] * wetR[i] : 0));
   }
 }
 

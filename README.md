@@ -32,9 +32,12 @@ as *Bend* says.
 **Hand:** turn up *Hand* to close the bell: half-stopped at 60 %, stopped from 75 %.
 The notes keep their pitch. A foot controller (CC 4) moves it while you play.
 
-**Room:** a horn's bell points behind the player, so much of what you hear is the
-room. *Amount* sets how much of it there is, and *Bell Away* turns the horn from
-facing you to facing backwards. Switch the panel off for the dry horn.
+**Mics:** two microphones stand around the player. The bell points backwards and to
+the player's right, so at an *Angle* of -140 they look into it (bright, direct), at
+-90 they're beside it (the default), and at 0 they're out front, where the horn is dark
+and much of what you hear is the room. *Distance* brings the room in.
+
+**Room:** *Amount* sets how much of it there is at 1.5 m.
 
 **Loudness** follows the Dynamics knob while a note sounds: the mod wheel (CC 1),
 a breath controller (CC 2) or an expression pedal (CC 11) moves it. Velocity adds

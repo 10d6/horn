@@ -16,6 +16,8 @@
 //   vibrato  made by the lips: as deep as asked, and the loudness swings little
 //   hand     half-stopped and stopped: in tune, darker or brighter as they should be; closing and
 //            opening the bell while a note sounds, and slurs between, without a flare
+//   mics     bright in front of the bell and dark behind it, as measured; the farther one later; no
+//            clicks while they move
 //   steady   soft notes hold their level with settling, wander and grain at their defaults
 //   ear      it can tell the wanted note from the harmonics beside it
 //   playing  attacks, loudness and pitch moved while a note sounds, chance, clean endings
@@ -32,6 +34,7 @@
 
 #include "../src/model/Glissando.h"
 #include "../src/model/Horn.h"
+#include "../src/model/Mics.h"
 #include "research_rules.h"
 
 using horn::kPi;
@@ -527,6 +530,58 @@ static void hands(const horn::Filters& f) {
   std::printf("hand    worst: %.0f cents off; %d moves: %.0f dB hole, %.0f dB flare\n", off, count, hole, flare);
 }
 
+static void mics(double rate) {
+  horn::Mics m;
+  // The level of a tone, dB, at a place. Left and right.
+  const auto level = [&](const horn::Mics::Place& p, double hz) {
+    m.prepare(rate);
+    m.place(p);
+    const int n = static_cast<int>(rate / 4);
+    std::vector<float> in(static_cast<std::size_t>(n)), l(in.size()), r(in.size());
+    for (int i = 0; i < n; ++i) in[static_cast<std::size_t>(i)] = static_cast<float>(std::sin(2 * horn::kPi * hz * i / rate));
+    m.process(in.data(), l.data(), r.data(), n);
+    double a = 0, b = 0;
+    for (std::size_t i = l.size() / 2; i < l.size(); ++i) { a += l[i] * l[i]; b += r[i] * r[i]; }
+    return std::pair(10 * std::log10(a / (n / 4.0)), 10 * std::log10(b / (n / 4.0)));
+  };
+  horn::Mics::Place bell{horn::Mics::kBellAngle, horn::Mics::kBellHeight, 1.5, 0}, back = bell;
+  back.angle = 0;
+  // Meyer's directivity index for a horn, at 500, 1000 and 3000 Hz.
+  const double hz[] = {500, 1000, 3000}, index[] = {4.5, 7.5, 13.6};
+  double off = 0;
+  for (int k = 0; k < 3; ++k) {
+    const double got = level(bell, hz[k]).first;
+    off = std::max(off, std::abs(got - index[k]));
+    if (std::abs(got - index[k]) > 2) fail("mics: %.1f dB on the bell's axis at %.0f Hz, not %.1f", got, hz[k], index[k]);
+  }
+  const double turned = level(bell, 1700).first - level(back, 1700).first;
+  if (turned < 15 || turned > 28) fail("mics: %.0f dB between bell and front at 1.7 kHz%s", turned, "");
+  const auto nearFar = level({-90, 0, 0.5, 1}, 200);
+  if (std::abs(level({-90, 0, 3, 0}, 200).first - level({-90, 0, 1.5, 0}, 200).first + 6) > 0.5) fail("mics: not 6 dB less at twice the distance%s", "");
+  if (!std::isfinite(nearFar.first) || !std::isfinite(nearFar.second)) fail("mics: broken close up%s", "");
+  // Moved about quickly while a low tone sounds: nothing up high.
+  m.prepare(rate);
+  double highs = 0, all = 0;
+  float before[4] = {};
+  for (int b = 0; b < static_cast<int>(rate / 32); ++b) {
+    const double t = b * 32 / rate;
+    m.place({180 * std::sin(9 * t), 30 + 50 * std::sin(7 * t), 0.3 + 4 * (1 + std::sin(11 * t)), 1});
+    float in[32], l[32], r[32];
+    for (int i = 0; i < 32; ++i) in[i] = static_cast<float>(std::sin(2 * horn::kPi * 150 * (b * 32 + i) / rate));
+    m.process(in, l, r, 32);
+    for (int i = 0; i < 32; ++i) {
+      const float x = l[i], d = x - 4 * before[0] + 6 * before[1] - 4 * before[2] + before[3];
+      before[3] = before[2];
+      before[2] = before[1];
+      before[1] = before[0];
+      before[0] = x;
+      if (b > 10) { highs = std::max(highs, static_cast<double>(std::abs(d))); all = std::max(all, static_cast<double>(std::abs(x))); }
+    }
+  }
+  if (highs > 2e-3 * all) fail("mics: clicks as they move, %.1e%s", highs / all, "");
+  std::printf("mics    %.1f dB off the measured beam at most, %.0f dB from bell to front; moving: %.0e\n", off, turned, highs / all);
+}
+
 // A soft note can be had by holding the lips at the very edge of sounding, but then
 // the player's own unsteadiness makes it come and go.
 static void steady(const horn::Filters& f) {
@@ -658,6 +713,8 @@ int main(int argc, char** argv) {
   glides(*filters);
   vibratos(*filters);
   hands(*filters);
+  mics(48000);
+  mics(96000);
   steady(*filters);
   ear();
   playing(*filters);

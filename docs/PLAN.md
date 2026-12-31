@@ -45,6 +45,7 @@ to instrument-research.
 | PR 8 | "Sounds good!" | | |
 | PR 9, first version | Stopped notes "aren't that loud but they have the quality of the horn being played loud" as they start; is that expected? | Partly: stopped horn is buzzy even when soft. But at mf a stopped note was as brilliant as an open one at ff, spoke in 56 ms instead of 80, and A2 burst by 33 dB for 0.3 s | Less extra breath below ff, a lighter tongue, none extra on the lowest |
 | PR 9 | "That sounds better!" But the voice is very quiet overall | A line at the default Dynamics was at -22 LUFS, peaks -15.5 dBFS (synthkit's Basic: -19 and -8) | PR 10: 8 dB louder |
+| PR 10, first version | Could be a little louder still; reverb at 30 %; Bell Away is subtle, and string-model's modelled mics would be better | Bell Away took under 4 dB off the treble at its default, 12.5 at most. A horn's bell differs by 20 dB and more from side to side | 3 dB louder, 30 %, and mics |
 
 ## Known before starting
 
@@ -231,8 +232,15 @@ numbers only, not by ear.
 - **Level.** The dry default line is now at -14 LUFS, 8 dB up; ff rises by 5.5 (2.5 less, or one loud note would clip), so pp to ff is 13 LU
   instead of 16. Stopped notes got 3 dB more on top and half-stopped 2. Sounding voices give way by 2 dB for every doubling, as eight players at ff would push
   the limiter hard. Four at full force still reach it (under 4 dB).
-- **The bell points backwards.** Above 1 kHz the front is over 12 dB below the bell's side (Pätynen & Lokki 2010, who find Meyer's figures). `room.facing`
-  takes up to 12.5 dB off the direct sound's highs, while the room always hears the bell in full. Its default, 30 %, and the hall at about 10 dB under
-  the horn are judgement.
-- **`dsp::Reverb::Settings` needs every field.** Left at zero, the high cut silences it; API.md's example does fill them all.
+- **Microphones instead of a tone control** (`Mics.h`, after 10d6/string-model's, with the same angles). The first version turned the bell away with one
+  gentle shelf, and its 12 dB came from the oboe's section of Pätynen & Lokki, not the horn's: a mistake. Now each of a pair of mics hears
+  the bell from its own direction, distance and time.
+- **The bell as a cap on a sphere gives the measured beam** (`tools/mics.py`): directivity index 4.7, 8.6 and 13.4 dB at 500 Hz, 1 and 3 kHz; Meyer measured
+  4.5, 7.5 and 13.6 on a horn (*Acoustics and the Performance of Music*, 4.2.4), a beam about 60 degrees wide at 1 kHz (68 here) and almost 20 dB between
+  front and back near 1.7 kHz (24 here). Above 3 kHz a cap spreads again and a real bell doesn't, so there the pattern goes on narrowing by a rule of thumb.
+- **The room hears the bell from every side at once,** which is the horn as the model has always sounded. At about 50 degrees off its axis the direct
+  sound is nearly the same, so the default place (the player's right, 1.5 m) keeps the approved tone. Where Iowa's microphone stood isn't documented.
+- **Second round of level:** another 3 dB, so a default line is at -11.5 LUFS with the room at 30 %. Mics are matched in level wherever they stand.
+- **Open data for later:** TU Berlin's directivity database has a horn (CC BY-SA 4.0, SOFA files); it can't be reached from here.
+- **`dsp::Reverb::Settings`:** give every field, as API.md's example does. With only some set, the room was silent (which one was to blame wasn't looked into).
 - **Scenarios that check a note's end turn the room off,** and so must `stress.py` (`room.on=0`).

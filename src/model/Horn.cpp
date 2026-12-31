@@ -47,6 +47,8 @@ void Horn::prepare(const Filters& f) {
   lips.setRate(fastRate);
   note.setRate(fastRate);
   ear.setRate(f.rate);
+  dulling = static_cast<float>(1 - std::exp(-2 * kPi * 500 / f.rate));
+  evenly = static_cast<float>(std::sqrt(f.rate / 44100));   // the same noise at every rate
   reset();
 }
 
@@ -57,6 +59,7 @@ void Horn::reset() {
   wave.clear();
   smoothed.clear();
   steep.clear();
+  rush.fill(0);
   steepening.clear();
   ear.clear();
   alive = false;
@@ -157,6 +160,8 @@ void Horn::begin(const Hold& hold, const Style& style, std::uint32_t seed) {
   easing = false;
   lips.setBore(bore(lips.current()), ratios[lips.current()]);
   note.start(hold, style, seed);
+  chance.seed(seed ^ 0x5bd1e995u);
+  air = static_cast<float>(style.air);
   lips.rest(note.now());
   for (int t = 0; t < Lips::kTubes; ++t) {
     shares[t] = static_cast<float>(lips.share(t));
@@ -270,6 +275,18 @@ void Horn::refinger(int frames) {
   untilNext = static_cast<int>(kReadyFor * filters->rate);
 }
 
+// The rush of air between the lips, as sound in the mouthpiece (Pa): it comes and goes with the
+// flow in every cycle, and is dark there; the steepening makes it brighter as the horn gets
+// louder. Strength and colour fitted to what lies between the harmonics of the Iowa horn.
+float Horn::blow(float flow) {
+  if (air <= 0) return 0;
+  constexpr float kStrength = 1.4e9f;
+  rush[0] += dulling * (static_cast<float>(chance.uniform() * 2 - 1) - rush[0]);
+  rush[1] += dulling * (rush[0] - rush[1]);
+  rush[2] += dulling * (rush[1] - rush[2]);
+  return kStrength * air * evenly * flow * flow * rush[2];
+}
+
 void Horn::render(float* out, int frames) {
   const int over = filters->oversampling;
   float block[kMaxFrames * 4];
@@ -281,7 +298,7 @@ void Horn::render(float* out, int frames) {
       flow.push(static_cast<float>(lips.flow));
     }
     listen(static_cast<float>(lips.pressure));
-    wave.push(pressure.through(filters->fromPressure) + flow.through(filters->fromFlow));
+    wave.push(pressure.through(filters->fromPressure) + flow.through(filters->fromFlow) + blow(static_cast<float>(lips.flow)));
     smoothed.push(wave.through(filters->smooth));
     for (int k = 0; k < over; ++k) block[i * over + k] = smoothed.through(filters->up[static_cast<std::size_t>(k)]);
   }

@@ -18,8 +18,9 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | **9. Hand-stopping** (done) | A continuous hand, open to half-stopped to stopped, on the smaller hand of KB §6.6 | A stopped note is in tune, sounds stopped and has the metallic edge. *Listening* |
 | **10. Room, placement, level** (done) | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room. The whole synth louder | Level with other instruments, no clipping; a default room that suits it. *Listening* |
 | **11. Players, presets, keyswitches** (done) | Ensembles as synthkit multis, each player a different person in a different seat; solo presets; articulation keyswitches; the page in order | Four horns sound like four players. *Listening* |
-| **12. Speed** (this one) | The same sound for less work | Twice as fast; renders match PR 11's |
-| **13. v0.1.0** | The voice limit, Ableton Live 11, the last look at names that can't change afterwards | Tagged release |
+| **12. Speed** (done) | The same sound for less work | Twice as fast; renders match PR 11's |
+| **13. More like a person** (this one) | Added after a blind test against the recordings: flutter, quicker starts, breath noise, more highs when loud | As near the recordings as they can be measured. *A second blind test, other notes* |
+| **14. v0.1.0** | The voice limit, Ableton Live 11, the last look at names that can't change afterwards | Tagged release |
 
 Gaps found in synthkit become small PRs there. What is learned here goes back
 to instrument-research.
@@ -49,6 +50,7 @@ to instrument-research.
 | PR 10, first version | Could be a little louder still; reverb at 30 %; Bell Away is subtle, and string-model's modelled mics would be better | Bell Away took under 4 dB off the treble at its default, 12.5 at most. A horn's bell differs by 20 dB and more from side to side | 3 dB louder, 30 %, and mics |
 | PR 10 | "The mics and their defaults sound great!" Will the ensemble be a synthkit multi? | | PR 11: yes |
 | PR 11 | "See if you can get it to run faster without changing the sound" | One horn took 10 % of a core in the browser, eight took over half | PR 12: about twice as fast |
+| Blind test 1, after PR 12: 12 pairs, a recording and the model matched in pitch, length and level | Told them apart in 7 of 12 (chance is 6), but in all 5 where they were "fairly sure" (the other 7: 2). What gave it away: the fake was too steady (D4 mf, A♭3 ff), the start (D5 mf, E♭4 ff), the tone (C4 pp) | The real pitch flutters by 1 to 2 cents between 4 and 12 Hz, the model's by 0.2. From C4 to G4 the real horn builds up in about 24 ms at mf and ff, the model in 45 to 53. Real loud notes have 10 dB more from 4 to 8 kHz | PR 13 |
 
 ## Known before starting
 
@@ -275,3 +277,25 @@ numbers only, not by ear.
 - **A build without a build type is not optimised** and about five times slower: `CMakeLists.txt` now defaults to Release. CI always was.
 - **Benchmark long clips.** `bench-web.cjs` counts starting up (about 0.2 s), which hid half the gain on 4 s scenarios.
 - **Not done, as it would change the sound:** fewer steepening steps, a lower inner rate, fewer resonances.
+
+## Learned in PR 13
+
+All 96 Iowa notes were measured against the same notes from the model (medians by range and loudness).
+
+- **The pitch never moved between 4 and 12 Hz.** Wander was slower than that and grain faster, and nothing lay between. A
+  third movement, a new value 14 times a second, brings the flutter to 1.2 to 1.5 cents from C3 up (real: 1.1 to 1.9) and 2.4 to 5
+  below (3.1 to 4.4). It is part of Wander, where 1 is now the real horn.
+- **Wander overdid the loudness on low notes.** It moved the lips' tension alone, by the same amount everywhere, and the sound swelled
+  and faded with it. Now it goes by each note's `kLean` and takes less of the lips as they tighten, as the vibrato
+  does. Held notes swing by a median 1.1 dB instead of 3.6 (notes from B1 to F5). Above 3 notes break, so the control stops there (it was 6).
+- **Starts are quicker, mostly from C4 to G4:** 34 ms at mf and ff instead of 45 to 53 (real: 23 to 24). The breath comes sooner and the
+  tongue is stronger, set in `tools/range.json`. It isn't all of it: from F♯3 to B3 at ff the model still takes 82 ms and the real horn 58.
+- **Breath noise** is made at the lips by the flow squared, dark (three low-passes at 500 Hz), and brightened by the steepening like the rest. That
+  one rule fits the noise between the harmonics from 0.5 to 8 kHz to about 5 dB at mf and ff, over the whole range. With the
+  noise added after the steepening it did not fit both.
+- **Most of what the recordings have above 4 kHz in soft notes is the recorder.** It stays at -99 dBFS from 8 to 15 kHz whatever is played
+  (16 bits), so soft notes can't say how much air there is up there. Loud ones can.
+- **The open bell's tone correction goes on above 4 kHz** now: 14 dB more at 6 kHz, 17 at 9. At ff 4 to 8 kHz is within 1 to 5 dB of the real
+  horn (it was 8 to 12 under); above that up to 5 under (it was 20). More would make mf too bright. The half-stopped and stopped bells are as they were.
+- **`tests/room.json` allows 2.5 dB more peak.** The room answers steady notes differently a few cents apart. Over 12 tunings the peaks and
+  levels are as before.

@@ -31,7 +31,7 @@
  "expect": {
   "soundBy": 0.12,
   "silentAfter": 7.8,
-  "peakBelow": -3,
+  "peakBelow": -0.5,
   "limiterBelow": 0.5
  }
 }

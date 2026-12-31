@@ -4,6 +4,13 @@ if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
 
+# Without a build type nothing is optimised, and the horn is about five times slower.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+# The browser: WebAssembly SIMD (Chrome, Edge, Firefox; Safari from 16.4), for src/model/Simd.h.
+set(SYNTHKIT_WASM_SIMD ON)
 add_subdirectory(synthkit)
 include(CTest)
 

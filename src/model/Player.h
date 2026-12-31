@@ -261,6 +261,11 @@ class Note {
     settleFor(f);
     settling = style.settling * std::min(1.0, std::pow(400 / f, 1.5)) * std::clamp(1 + style.spread * random.normal(), 0.0, 1.6);
     speed = style.speed;
+    // The settling's two curves, carried on from step to step: it begins flat, and is a little sharp up to 0.44 s.
+    flat = 1;
+    sharp = std::exp(-0.44 / 0.06);
+    flatter = std::exp(-dt * speed / 0.055);
+    sharper = std::exp(dt * speed / 0.06);
     slow.start(5, rate, random);
     quick.start(f, rate, random);
     setUnsteadiness(style.wander, style.grain);
@@ -352,6 +357,11 @@ class Note {
       lean.tension += (leanTo.tension - lean.tension) * k;
       lean.mass += (leanTo.mass - lean.mass) * k;
     }
+    if (settling != 0) {
+      flat *= flatter;
+      sharp *= sharper;
+      if (sharp > 1e18 && flat < 1e-18) settling = 0;   // over
+    }
     tension = tensionAt(slow.next(random), quick.next(random));
   }
 
@@ -380,14 +390,19 @@ class Note {
     grainy = std::min(1.0, f / 262);
   }
 
+  // e^x. This runs at every step and x is small, so a series does, to 15 digits.
+  static double power(double x) {
+    if (std::abs(x) > 0.35) return std::exp(x);
+    const double x2 = x * x, x4 = x2 * x2;
+    return (1 + x) + x2 * (1.0 / 2 + x * (1.0 / 6)) + x4 * ((1.0 / 24 + x * (1.0 / 120)) + x2 * (1.0 / 720 + x * (1.0 / 5040))) +
+           x4 * x4 * ((1.0 / 40320 + x * (1.0 / 362880)) + x2 * (1.0 / 3628800 + x * (1.0 / 39916800)));
+  }
+
   // The factor on the lips' tension: settling into pitch, wander and grain.
   double tensionAt(double slowly, double quickly) const {
     double cents = wander * slowly + grain * quickly;
-    if (settling != 0) {
-      const double t = time * speed;
-      cents += settling / kPitchPerTension * (-32 * std::exp(-t / 0.055) + 5.5 / (1 + std::exp((t - 0.44) / 0.06)));
-    }
-    return cents == 0 ? 1 : std::exp2(cents / 1200);
+    if (settling != 0) cents += settling / kPitchPerTension * (-32 * flat + 5.5 / (1 + sharp));
+    return cents == 0 ? 1 : power(cents * (0.69314718055994530942 / 1200));
   }
 
   Hold h, goal;
@@ -397,6 +412,7 @@ class Note {
   double rate = 176400, dt = 1.0 / 176400, time = 0, stopping = -1, stopTime = kDefaultStop;
   double swell = 0.03, buzz = 0, buzzCentre = 0, buzzLength = 1, buzzHz = 100;
   double tension = 1, settling = 0, speed = 1, wander = 0, grain = 0, restless = 1, grainy = 1;
+  double flat = 1, flatter = 1, sharp = 0, sharper = 1;
   struct Lean { double tension = 1, mass = 1; } lean, leanTo;   // the embouchure's share
   int leanLeft = 0;
 };

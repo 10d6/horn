@@ -13,6 +13,7 @@
 #include "Filters.h"
 #include "Lips.h"
 #include "Player.h"
+#include "Simd.h"
 
 namespace horn {
 
@@ -29,17 +30,13 @@ class History {
     const int n = f.size();
     const float* x = data.data() + at + Size - n;
     const float* h = f.taps.data();
-    // Four partial sums, so that it can run four samples at a time.
-    float s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+    F4 sum = F4::all(0);
     int i = 0;
-    for (; i + 4 <= n; i += 4) {
-      s0 += h[i] * x[i];
-      s1 += h[i + 1] * x[i + 1];
-      s2 += h[i + 2] * x[i + 2];
-      s3 += h[i + 3] * x[i + 3];
-    }
-    for (; i < n; ++i) s0 += h[i] * x[i];
-    return (s0 + s1) + (s2 + s3);
+    for (; i + 4 <= n; i += 4) sum = sum + F4::load(h + i) * F4::load(x + i);
+    float four[4];
+    sum.store(four);
+    for (; i < n; ++i) four[0] += h[i] * x[i];
+    return (four[0] + four[1]) + (four[2] + four[3]);
   }
 
  private:

@@ -1,5 +1,7 @@
 #include "Horn.h"
 
+#include "Simd.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -10,23 +12,33 @@ static constexpr double kListenAfterStart = 0.2, kListenAfterSlur = 0.06;   // s
 static constexpr int kMaxTries = 8;
 
 void Steepening::process(float* wave, int n) {
-  float in[kMaxBlock + 2], out[kMaxBlock];
-  std::copy(wave, wave + n, in + 2);
+  // Each step writes its result two places earlier than it read it, where nothing reads
+  // any more, and the next step begins there: the wave walks down the buffer.
+  float room[2 * kSteps + kMaxBlock + 2];
+  float* x = room + 2 * kSteps;
+  std::copy(wave, wave + n, x + 2);
+  const F4 steep = F4::all(amount), none = F4::all(0), whole = F4::all(1), falling = F4::all(-amount);
   for (auto& b : before) {
-    in[0] = b.older;
-    in[1] = b.newer;
-    b.older = in[n];
-    b.newer = in[n + 1];
+    x[0] = b.older;
+    x[1] = b.newer;
+    b.older = x[n];
+    b.newer = x[n + 1];
     // Each sample takes a little of the next one (a crest: it arrives early) or
     // of the last (a trough: late).
-    for (int i = 0; i < n; ++i) {
-      const float x = in[i + 1];
-      const float early = std::min(std::max(amount * x, 0.f), 1.f), late = std::min(std::max(-amount * x, 0.f), 1.f);
-      out[i] = x + early * (in[i + 2] - x) + late * (in[i] - x);
+    int i = 0;
+    for (; i + 4 <= n; i += 4) {
+      const F4 now = F4::load(x + i + 1);
+      const F4 early = min(max(steep * now, none), whole), late = min(max(falling * now, none), whole);
+      (now + early * (F4::load(x + i + 2) - now) + late * (F4::load(x + i) - now)).store(x + i);
     }
-    std::copy(out, out + n, in + 2);
+    for (; i < n; ++i) {
+      const float now = x[i + 1];
+      const float early = std::min(std::max(amount * now, 0.f), 1.f), late = std::min(std::max(-amount * now, 0.f), 1.f);
+      x[i] = now + early * (x[i + 2] - now) + late * (x[i] - now);
+    }
+    x -= 2;
   }
-  std::copy(in + 2, in + 2 + n, wave);
+  std::copy(x + 2, x + 2 + n, wave);
 }
 
 void Horn::prepare(const Filters& f) {

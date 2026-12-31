@@ -13,7 +13,7 @@ to achieve, and what is already known. Update it in every PR.
 - `src/model/` is the horn: plain C++20, no synthkit, no allocation while
   playing. `src/Synth.cpp` connects it to the kit. One voice is one player.
   `Horn.h` has the signal path; `Player.h` what the player does; `Lips.h` the
-  oscillation; `Glissando.h` which notes a glide runs through; `Mics.h` the microphones; `Filters` everything linear, shared by all players.
+  oscillation; `Glissando.h` which notes a glide runs through; `Mics.h` the microphones; `Simd.h` four floats at a time; `Filters` everything linear, shared by all players.
 - `tests/model_test.cpp` holds it to the research model. Where a later PR
   improves on the research (PR 4 on), change the limit or the reference on
   purpose and say so, rather than loosening it.
@@ -93,7 +93,7 @@ python3 synthkit/tools/stress.py build/horn_render 300 room.on=0   # random play
 # browser page (API.md §11)
 cmake -S . -B build-web -G Ninja -DCMAKE_TOOLCHAIN_FILE=synthkit/cmake/wasm32-wasi.cmake && cmake --build build-web
 node synthkit/web/test/browser-test.cjs build-web/web/horn.html build-web/test tests/phrase.json
-node synthkit/web/test/bench-web.cjs build-web/web/horn.html tests/phrase.json   # browser speed
+node synthkit/web/test/bench-web.cjs build-web/web/horn.html tests/phrase.json   # browser speed (use 10 s or more: it counts starting up)
 
 # plugins (API.md §12)
 cmake -S . -B build-plugin -G Ninja -DSYNTHKIT_PLUGIN=ON -DSYNTHKIT_WEB_UI_DIR=$PWD/build-web/web && cmake --build build-plugin

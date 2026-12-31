@@ -5,6 +5,8 @@
 #include <cmath>
 #include <complex>
 
+#include "Simd.h"
+
 namespace horn {
 namespace {
 
@@ -21,22 +23,29 @@ Filter design(const std::vector<Complex>& spectrum, int before, int after, int f
   while (top > 0 && spectrum[static_cast<std::size_t>(top)] == Complex(0)) --top;
   Filter f;
   f.taps.resize(static_cast<std::size_t>(n));
-  for (int i = 0; i < n; ++i) {
-    const int t = i - before;
-    // Written out: this is most of the time it takes the synth to start.
-    const double turnRe = std::cos(kPi * t / bins), turnIm = std::sin(kPi * t / bins);
-    double re = 1, im = 0, sum = 0.5 * spectrum[0].real();
+  // Two taps at a time: this is most of the time it takes the synth to start.
+  for (int i = 0; i < n; i += 2) {
+    const double t[2] = {static_cast<double>(i - before), static_cast<double>(i + 1 - before)};
+    const double c[2] = {std::cos(kPi * t[0] / bins), std::cos(kPi * t[1] / bins)}, q[2] = {std::sin(kPi * t[0] / bins), std::sin(kPi * t[1] / bins)};
+    const D2 turnRe = D2::load(c), turnIm = D2::load(q);
+    D2 re = D2::all(1), im = D2::all(0), sum = D2::all(0.5 * spectrum[0].real());
     for (int k = 1; k <= top; ++k) {
-      const double r = re * turnRe - im * turnIm;
+      const D2 r = re * turnRe - im * turnIm;
       im = re * turnIm + im * turnRe;
       re = r;
       const Complex& x = spectrum[static_cast<std::size_t>(k)];
-      sum += (k == bins ? 0.5 : 1.0) * (x.real() * re - x.imag() * im);
+      const double half = k == bins ? 0.5 : 1.0;
+      sum = sum + D2::all(half * x.real()) * re - D2::all(half * x.imag()) * im;
     }
-    double window = 1;
-    if (t < fadeBefore - before) window = 0.5 + 0.5 * std::cos(kPi * (fadeBefore - before - t) / (fadeBefore + 1.0));
-    else if (t > after - fadeAfter) window = 0.5 + 0.5 * std::cos(kPi * (t - (after - fadeAfter)) / (fadeAfter + 1.0));
-    f.taps[static_cast<std::size_t>(n - 1 - i)] = static_cast<float>(sum / bins * window);
+    double two[2];
+    sum.store(two);
+    for (int j = i; j < std::min(i + 2, n); ++j) {
+      const int at = j - before;
+      double window = 1;
+      if (at < fadeBefore - before) window = 0.5 + 0.5 * std::cos(kPi * (fadeBefore - before - at) / (fadeBefore + 1.0));
+      else if (at > after - fadeAfter) window = 0.5 + 0.5 * std::cos(kPi * (at - (after - fadeAfter)) / (fadeAfter + 1.0));
+      f.taps[static_cast<std::size_t>(n - 1 - j)] = static_cast<float>(two[j - i] / bins * window);
+    }
   }
   return f;
 }

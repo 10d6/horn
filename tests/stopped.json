@@ -1,6 +1,7 @@
 {
  "patch": "init",
  "params": {
+  "room.on": 0,
   "hand": 100
  },
  "length": 3.0,

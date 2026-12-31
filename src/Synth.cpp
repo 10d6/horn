@@ -6,6 +6,7 @@
 
 #include "model/Glissando.h"
 #include "model/Horn.h"
+#include "model/Mics.h"
 
 using namespace sk;
 
@@ -30,6 +31,7 @@ struct Player : Voice {
 
   struct Instrument {
     horn::Horn horn;
+    float level = 0;            // see outputLevel()
     float gain = 0, fade = 0;   // fade: how much the gain drops per sample, once replaced
   };
   std::array<Instrument, 3> instruments;
@@ -52,6 +54,9 @@ struct FrenchHorn : Synth {
   Param dynamics, velLoudness, attack, velAttack, slur, release, hand;
   Param vibDepth, vibTouch, vibRate, vibDelay;
   Param settling, speed, spread, wander, grain;
+  Param micOn, micAngle, micHeight, micDistance, micWidth, sway;
+  Param roomOn, space, amount, decay, damping, predelay;
+  Param eqOn, eqHp, eqHpSlope, eqLp, eqLpSlope, eqFreq[dsp::kEqBands], eqGain[dsp::kEqBands], eqQ[dsp::kEqBands];
 
   void defineParams(ParamBuilder& b) override {
     dynamics = b.add("dynamics").name("Dynamics").range(0, 100).def(50).unit("%").smoothing(30).modulatable().group("Playing")
@@ -71,13 +76,58 @@ struct FrenchHorn : Synth {
     spread = b.add("settle.spread").name("Settling Variation").range(0, 100).def(25).unit("%").group("Player");
     wander = b.add("wander").name("Wander").range(0, 6).def(1).unit("ct").modulatable().group("Player");
     grain = b.add("grain").name("Grain").range(0, 10).def(3).unit("ct").modulatable().group("Player");
+    micOn = b.add("mic.on").name("Mics On").toggle().def(1).group("Mics");
+    micAngle = b.add("mic.angle").name("Mic Angle").range(-180, 180).def(-90).unit("°").smoothing(30).modulatable().group("Mics");
+    micHeight = b.add("mic.elevation").name("Mic Elevation").range(-30, 90).def(10).unit("°").smoothing(30).modulatable().group("Mics");
+    micDistance = b.add("mic.distance").name("Mic Distance").range(horn::Mics::kNearest, horn::Mics::kFarthest).log().def(1.5).unit("m").smoothing(30).modulatable().group("Mics");
+    micWidth = b.add("mic.width").name("Stereo Width").range(0, 100).def(50).unit("%").group("Mics");
+    sway = b.add("mic.sway").name("Sway").range(0, 100).def(30).unit("%").group("Mics");
+    roomOn = b.add("room.on").name("Room On").toggle().def(1).group("Room");
+    std::vector<std::string> spaces;
+    for (const auto& r : dsp::kReverbSpaces) spaces.emplace_back(r.name);
+    space = b.add("room.space").name("Space").choices(spaces).def(2).group("Room");
+    amount = b.add("room.amount").name("Room Amount").range(0, 100).def(30).unit("%").modulatable().group("Room").cc(91);
+    decay = b.add("room.decay").name("Room Decay").range(0.25, 4).log().def(1).unit("x").group("Room");
+    damping = b.add("room.damping").name("Room Damping").range(0, 100).def(50).unit("%").group("Room");
+    predelay = b.add("room.predelay").name("Room Pre-delay").range(0, 100).def(15).unit("ms").group("Room");
+
+    const std::vector<std::string> slopes(std::begin(dsp::kEqSlopeNames), std::end(dsp::kEqSlopeNames));
+    eqOn = b.add("eq.on").name("EQ On").toggle().def(0).group("EQ");
+    eqHp = b.add("eq.hp").name("EQ High-pass").range(20, 5000).log().def(20).unit("Hz").group("EQ");
+    eqHpSlope = b.add("eq.hp.slope").name("EQ High-pass Slope").choices(slopes).def(1).group("EQ");
+    eqLp = b.add("eq.lp").name("EQ Low-pass").range(100, 20000).log().def(20000).unit("Hz").group("EQ");
+    eqLpSlope = b.add("eq.lp.slope").name("EQ Low-pass Slope").choices(slopes).def(1).group("EQ");
+    const struct { const char *id, *name; float hz; } bands[dsp::kEqBands] = {{"low", "Low", 200}, {"mid", "Mid", 1000}, {"high", "High", 3500}};
+    for (std::size_t k = 0; k < dsp::kEqBands; ++k) {
+      const std::string id = std::string("eq.") + bands[k].id, name = std::string("EQ ") + bands[k].name;
+      eqFreq[k] = b.add(id + ".freq").name(name + " Frequency").range(20, 20000).log().def(bands[k].hz).unit("Hz").group("EQ");
+      eqGain[k] = b.add(id + ".gain").name(name + " Gain").range(-18, 18).def(0).unit("dB").group("EQ");
+      eqQ[k] = b.add(id + ".q").name(name + " Q").range(0.3, 12).log().def(1).group("EQ");
+    }
   }
 
   std::unique_ptr<Voice> makeVoice() override { return std::make_unique<Player>(*this); }
+
+  void prepare(const PrepareInfo& info) override;
+  void processGlobal(GlobalContext& ctx, Buffer& io) override;
+
+  dsp::Reverb reverb;
+  dsp::Eq eq;
+  dsp::FxSwitch roomFx, eqFx;
+  horn::Mics mics;
+  dsp::FxSwitch micFx;
+  float makeUp = 1;        // for the mics' place, smoothed
+  double swayed = 0;       // s, for the sway
+  float crowd = 1;         // the gain for so many players at once, smoothed
 };
 
-// Sound pressure at 1.5 m to the output: a loud note peaks about -6 dBFS.
-static constexpr float kOutputPerPascal = 0.2f;
+// Sound pressure at 1.5 m to the output. A real horn has some 16 dB from pp to ff, and as
+// recorded a comfortable line sits far below other instruments. So all of it is raised, and
+// ff a little less: one loud note peaks just under full scale.
+static float outputLevel(double loudness) {
+  const double db = -3.5 - 4.5 * std::clamp(loudness - 1, 0.0, 1.0);
+  return static_cast<float>(std::pow(10, db / 20));
+}
 static constexpr float kHandOver = 0.04f;   // s: how long a replaced note takes to go
 
 void Player::prepare(const PrepareInfo& info) {
@@ -179,7 +229,8 @@ void Player::render(VoiceContext& ctx, Buffer& out) {
       now.horn.reset();
       now.horn.setHand(hand);
       now.horn.start(sounding, loudness, style, seed);
-      now.gain = kOutputPerPascal;
+      now.gain = 1;
+      now.level = outputLevel(loudness);
       now.fade = 0;
     }
   } else if (playing >= 0) {
@@ -196,10 +247,118 @@ void Player::render(VoiceContext& ctx, Buffer& out) {
     if (i.gain <= 0 || !i.horn.sounding()) continue;
     float sound[horn::Horn::kMaxFrames];
     i.horn.render(sound, out.frames);
+    const bool current = playing >= 0 && &i == &instruments[static_cast<std::size_t>(playing)];
+    const float step = current ? (outputLevel(loudness) - i.level) / static_cast<float>(out.frames) : 0;
     for (int k = 0; k < out.frames; ++k) {
-      out.add(k, sound[k] * i.gain);
+      i.level += step;
+      out.add(k, sound[k] * i.gain * i.level);
       if (i.fade > 0) i.gain = std::max(0.f, i.gain - i.fade);
     }
+  }
+}
+
+void FrenchHorn::prepare(const PrepareInfo& info) {
+  reverb.prepare(info.sampleRate);
+  eq.prepare(info.sampleRate);
+  roomFx.prepare(info.sampleRate);
+  eqFx.prepare(info.sampleRate);
+  mics.prepare(info.sampleRate);
+  micFx.prepare(info.sampleRate);
+  makeUp = 1;
+  swayed = 0;
+  crowd = 1;
+}
+
+// The room hears the bell from every side at once, and that is the horn as the model has it.
+// The microphones hear it from one (model/Mics.h), so behind the bell or far off there is more room.
+static constexpr float kWet = 0.4f;          // at 100 % the room is about as loud as the horn; the amount is squared
+// The room's power against the horn's at 1.5 m, at 100 % (measured, a line in each space, and a third more, as its peaks stand out).
+static constexpr float kRoomPower[] = {1.9f, 1.4f, 2.1f, 1.2f, 1.5f};
+
+void FrenchHorn::processGlobal(GlobalContext& ctx, Buffer& io) {
+  const int n = std::min(io.frames, kControlBlock);
+  const float rate = static_cast<float>(ctx.sampleRate());
+
+  // Several players add up. Each gives way a little (2 dB for every doubling), so that chords don't hit the limiter.
+  const float goal = std::pow(10.f, -2 * std::log2(static_cast<float>(std::max(ctx.activeVoices(), 1))) / 20);
+  const float follow = 1 - std::exp(-1 / (0.05f * rate));
+  for (int i = 0; i < n; ++i) {
+    crowd += (goal - crowd) * follow;
+    io.left[i] *= crowd;
+    io.right[i] *= crowd;
+  }
+
+  eqFx.set(ctx.on(eqOn) && !ctx.fxBypassed());
+  if (eqFx.stopped()) eq.reset();
+  if (eqFx.active()) {
+    dsp::Eq::Settings st;
+    st.lowCutHz = ctx.get(eqHp);
+    st.lowCutSlope = ctx.choice(eqHpSlope);
+    st.highCutHz = ctx.get(eqLp);
+    st.highCutSlope = ctx.choice(eqLpSlope);
+    for (std::size_t k = 0; k < dsp::kEqBands; ++k) st.band[k] = {ctx.get(eqFreq[k]), ctx.get(eqGain[k]), ctx.get(eqQ[k])};
+    float dryL[kControlBlock], dryR[kControlBlock];
+    std::copy(io.left, io.left + n, dryL);
+    std::copy(io.right, io.right + n, dryR);
+    eq.process(st, io.left, io.right, n);
+    for (int i = 0; i < n; ++i) {
+      const float g = eqFx.next();
+      io.left[i] = dryL[i] + (io.left[i] - dryL[i]) * g;
+      io.right[i] = dryR[i] + (io.right[i] - dryR[i]) * g;
+    }
+  }
+
+  // In a multi with a room of its own, that one hears the bell.
+  const bool shared = ctx.bus().shared, wanted = ctx.on(roomOn) && !ctx.fxBypassed();
+  if (shared) {
+    Buffer send = ctx.send();
+    for (int i = 0; i < n; ++i) send.add(i, io.left[i], io.right[i]);
+  }
+  roomFx.set(wanted);
+  micFx.set(ctx.on(micOn));
+  float inL[kControlBlock], inR[kControlBlock], wetL[kControlBlock], wetR[kControlBlock], gain[kControlBlock];
+  const Ramp mix = ctx.ramp(amount);
+  bool on = false;
+  for (int i = 0; i < n; ++i) {
+    const float m = std::max(mix.at(i), 0.f) * 0.01f;
+    gain[i] = kWet * m * m * roomFx.next();
+    on = on || (gain[i] > 0 && !shared);
+    inL[i] = on ? io.left[i] : 0;
+    inR[i] = on ? io.right[i] : 0;
+  }
+
+  // The microphones, and a hand on the fader: wherever they are, the whole is about as loud.
+  float up = 1;
+  if (micFx.stopped()) mics.reset();
+  if (micFx.active()) {
+    // The player isn't still: a few slow swings that never line up.
+    swayed += n / static_cast<double>(rate);
+    const double much = ctx.get(sway) / 100 * 8;   // degrees
+    horn::Mics::Place p;
+    p.angle = ctx.get(micAngle);
+    p.height = ctx.get(micHeight);
+    p.distance = ctx.get(micDistance);
+    p.spacing = ctx.get(micWidth) / 100;
+    p.turn = much * (0.6 * std::sin(1.13 * swayed) + 0.4 * std::sin(2.71 * swayed + 1));
+    p.tilt = 0.5 * much * (0.6 * std::sin(0.83 * swayed + 2) + 0.4 * std::sin(2.09 * swayed));
+    const float direct = static_cast<float>(mics.place(p)), room = shared ? 0 : gain[n - 1] / kWet;
+    const float behind = kRoomPower[static_cast<std::size_t>(ctx.choice(space))] * room * room;
+    up = std::min(std::sqrt((1 + behind) / (direct + behind)), 4.f);   // at most 12 dB: the peaks of a far room would clip
+    float one[kControlBlock], left[kControlBlock], right[kControlBlock];
+    for (int i = 0; i < n; ++i) one[i] = 0.5f * (io.left[i] + io.right[i]);
+    mics.process(one, left, right, n);
+    for (int i = 0; i < n; ++i) {
+      const float w = micFx.next();
+      io.left[i] += (left[i] - io.left[i]) * w;
+      io.right[i] += (right[i] - io.right[i]) * w;
+    }
+  }
+  const dsp::Reverb::Settings st{ctx.choice(space), ctx.get(decay), 1, ctx.get(damping), ctx.get(predelay), 0, 60, 12000, on};
+  const bool ringing = reverb.process(st, inL, inR, wetL, wetR, n);
+  for (int i = 0; i < n; ++i) {
+    makeUp += (up - makeUp) * follow;
+    io.left[i] = makeUp * (io.left[i] + (ringing ? gain[i] * wetL[i] : 0));
+    io.right[i] = makeUp * (io.right[i] + (ringing ? gain[i] * wetR[i] : 0));
   }
 }
 

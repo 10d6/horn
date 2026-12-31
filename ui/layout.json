@@ -23,6 +23,21 @@
       { "param": "wander", "info": "Slow unsteadiness of pitch, stronger on the lowest notes." },
       { "param": "grain", "info": "Tiny differences from one cycle to the next, about 3 cents on a real horn. At 0 the horn sounds mechanical." }
     ] },
+    { "title": "Mics", "power": "mic.on", "controls": [
+      { "param": "mic.angle", "label": "Angle", "size": "large", "info": "Where the mics stand around the player. 0: in front. The bell points backwards and to the player's right, so about -140 looks straight into it: bright and direct. -90, on the player's right, is balanced. In front and on the left (0 to 90) you hear the horn as an audience does: dark, and mostly by way of the room." },
+      { "param": "mic.elevation", "label": "Elevation", "info": "The mics' height, as an angle seen from the bell. 0 is level with it, 90 straight overhead. The bell points a little down." },
+      { "param": "mic.distance", "label": "Distance", "info": "How far the mics are from the bell. Further away there is more room. The level is matched, so it stays about as loud." },
+      { "param": "mic.width", "label": "Width", "info": "How far apart the two mics are, up to 1 m. Close to the bell this makes a wide picture; at 0 the horn itself is in the middle, in mono." },
+      { "param": "mic.sway", "label": "Sway", "info": "How much the player moves. The bell swings past the mics, so the tone is never quite still." }
+    ] },
+    { "title": "Room", "power": "room.on", "controls": [
+      { "param": "room.space" , "type": "menu", "label": "Space" },
+      { "param": "room.amount", "label": "Amount", "size": "large", "info": "How much of the room you hear, for mics 1.5 m away. Further off, or away from the bell, there is more of it." },
+      { "param": "room.decay", "label": "Decay" },
+      { "param": "room.damping", "label": "Damping", "info": "More makes the room darker." },
+      { "param": "room.predelay", "label": "Pre-delay" }
+    ] },
+    { "title": "EQ", "power": "eq.on", "wide": true, "controls": [{ "type": "eq", "prefix": "eq." }] },
     { "kit": "voices" },
     { "kit": "lfo1", "title": "LFO" },
     { "kit": "modMatrix", "wide": true }

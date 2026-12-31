@@ -1,0 +1,10 @@
+{
+ "patch": "init",
+ "params": { "voiceMode": 2, "dynamics": 100 },
+ "length": 7.0,
+ "events": [
+  { "t": 0, "on": 53, "vel": 110 }, { "t": 0, "on": 60, "vel": 110 }, { "t": 0, "on": 65, "vel": 110 }, { "t": 0, "on": 69, "vel": 110 },
+  { "t": 1.5, "off": 53 }, { "t": 1.5, "off": 60 }, { "t": 1.5, "off": 65 }, { "t": 1.5, "off": 69 }
+ ],
+ "expect": { "soundBy": 0.12, "limiterBelow": 4 }
+}

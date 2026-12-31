@@ -1,6 +1,7 @@
 {
  "patch": "init",
  "params": {
+  "room.on": 0,
   "bendRange": 12
  },
  "length": 4.2,
@@ -338,7 +339,7 @@
  "expect": {
   "soundBy": 0.1,
   "silentAfter": 4.0,
-  "peakBelow": -3,
+  "peakBelow": -1,
   "levelAt": [
    {
     "t": 1.0,

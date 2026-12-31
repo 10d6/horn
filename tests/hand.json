@@ -1,6 +1,8 @@
 {
  "patch": "init",
- "params": {},
+ "params": {
+  "room.on": 0
+ },
  "length": 4.0,
  "events": [
   {

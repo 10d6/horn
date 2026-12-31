@@ -1,6 +1,7 @@
 {
  "patch": "init",
  "params": {
+  "room.on": 0,
   "voiceMode": 2,
   "dynamics": 100
  },

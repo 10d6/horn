@@ -1,6 +1,7 @@
 {
  "patch": "init",
  "params": {
+  "room.on": 0,
   "vib.depth": 25
  },
  "length": 4.4,

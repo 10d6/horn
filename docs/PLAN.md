@@ -20,7 +20,8 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | **11. Players, presets, keyswitches** (done) | Ensembles as synthkit multis, each player a different person in a different seat; solo presets; articulation keyswitches; the page in order | Four horns sound like four players. *Listening* |
 | **12. Speed** (done) | The same sound for less work | Twice as fast; renders match PR 11's |
 | **13. More like a person** (done) | Added after a blind test against the recordings: flutter, quicker starts, breath noise, more highs when loud | As near the recordings as they can be measured. *Blind tests, other notes* |
-| **14. v0.1.0** (next) | The voice limit, Ableton Live 11, the last look at names that can't change afterwards | Tagged release |
+| **14. Docs and tools** (done) | The docs checked against the code; the scripts used along the way kept in `tools/` | The sound is bit for bit the same |
+| **15. v0.1.0** (next) | The voice limit, Ableton Live 11, the last look at names that can't change afterwards | Tagged release |
 
 Gaps found in synthkit become small PRs there. What is learned here goes back
 to instrument-research.

@@ -21,7 +21,8 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | **12. Speed** (done) | The same sound for less work | Twice as fast; renders match PR 11's |
 | **13. More like a person** (done) | Added after a blind test against the recordings: flutter, quicker starts, breath noise, more highs when loud | As near the recordings as they can be measured. *Blind tests, other notes* |
 | **14. Docs and tools** (done) | The docs checked against the code; the scripts used along the way kept in `tools/` | The sound is bit for bit the same |
-| **15. v0.1.0** (next) | The voice limit, Ableton Live 11, the last look at names that can't change afterwards | Tagged release |
+| **15. Two starts put right** (this one) | Soft stopped notes that spoke late, and rough loud ones from C4 up | Soft stopped notes as quick as in PR 9; the roughness halfway to the real horn or better |
+| **16. v0.1.0** (next) | The voice limit, Ableton Live 11, the last look at names that can't change afterwards | Tagged release |
 
 Gaps found in synthkit become small PRs there. What is learned here goes back
 to instrument-research.
@@ -61,10 +62,8 @@ to instrument-research.
 
 Found when the docs were checked after PR 13 (`tools/builds.py`, `tools/recordings.py`). None has been heard yet, or asked about.
 
-- **Very soft stopped notes speak late:** 164 ms from the key to 3 dB below their level (median, Dynamics 0), against 99 before PR 13. The slower
-  breath PR 13 gave stopped notes is right at mf and ff (72 and 86 ms) and too slow here.
-- **Loud notes from C4 to G4 are too noisy at first:** between 40 and 80 ms there is 14 to 19 dB more between the harmonics than on the Iowa horn. It isn't
-  the puff (with Breath at 0 it is still there); some of it is the buzz being off the note. At mf the puff itself is about 12 dB too strong for the first 10 ms.
+- **Loud notes from C4 to G4 are still a little noisy at first:** 4 dB more between the harmonics than on the Iowa horn from 30 to 80 ms, 7 to 8 on C4 and
+  C♯4 (averages of 8 random starts; PR 15 took off 2.5). At mf the puff is about 12 dB too strong for the first 10 ms.
 - **Loud notes below C3 brighten too early,** by 6 to 13 dB between 40 and 120 ms.
 - **Five presets can touch the limiter** at full velocity, by up to 1 dB (`--check` warns): most of all *Stopped, Biting*.
 
@@ -329,3 +328,14 @@ All 96 Iowa notes were measured against the same notes from the model (medians b
   levels are as before.
 - **A test can be the thing that's wrong.** With the hand in, `slurs.py` first called 282 of 2,196 slurs missed. It also failed 19 of 111 held notes, which can't
   miss: it looked closer around each low harmonic than 0.28 s of sound can show.
+
+## Learned in PR 15
+
+- **Soft stopped notes were late because PR 13 slowed the breath of every stopped note,** to keep them from starting hard. At pp they never did. The
+  slowing now grows from nothing at pp to all of it at mf: 100 ms from the key instead of 164, and mf and ff as before.
+- **The noise in loud starts was not air.** With Breath, Grain and Variation at 0 most of it was still there; with Settling at 0 it went. A loud note that
+  starts well off its pitch beats against the echo from the bell, about 40 times a second, for up to 0.2 s. So at ff, from C4 up, notes now start half as
+  flat as before and the tongue's worst misses are left out. What is usual stays: too tidy is worse (blind test 3).
+- **One random start can mislead.** The fault was first put at 14 to 19 dB. That was one draw: over 8 it is 6, and 10 to 12 on C4 and C♯4. `player=0` to `7`
+  gives `tools/recordings.py` another draw.
+- **The same change below C4 made notes brighten 3 dB sooner,** where they already do so too soon. It fades in from A3 to C4.

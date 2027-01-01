@@ -507,8 +507,9 @@ static void hands(const horn::Filters& f) {
           if (dip < -24) fail("hand to %d on %d by %d: the sound drops by %.0f dB", 1 - way, midi, by, -dip);
           if (up > 11) fail("hand to %d on %d by %d: a flare of %.0f dB", 1 - way, midi, by, up);
         }
-  // Stopped notes start as gently as open ones: no sooner, and without a burst of highs.
-  double burst = -99;
+  // Stopped notes start as gently as open ones: no sooner, and without a burst of highs. Nor late: PR 13's soft
+  // ones took up to 0.2 s.
+  double burst = -99, latest = 0;
   for (int midi = 41; midi <= horn::kHighestNote; midi += 2)
     for (int loud = 0; loud < 3; ++loud) {
       h->prepare(f);
@@ -527,8 +528,12 @@ static void hands(const horn::Filters& f) {
       burst = std::max(burst, up);
       if (up > 12) fail("stopped %d at loudness %d starts with a burst of highs, %.0f dB", midi, loud, up);
       if (rms(s, 0.01, 0.01 + w) > 0.7 * level) fail("stopped %d at loudness %d starts at once%s", midi, loud, "");
+      double speaks = 0.01;
+      while (speaks < 0.5 && rms(s, speaks, speaks + w) < 0.7 * level) speaks += 0.002;
+      if (midi >= 54) latest = std::max(latest, speaks);
+      if (midi >= 54 && speaks > 0.15) fail("stopped %d at loudness %d speaks after %.2f s", midi, loud, speaks);
     }
-  std::printf("stopped notes start with at most %.0f dB more highs than they keep\n", burst);
+  std::printf("stopped notes start with at most %.0f dB more highs than they keep, and speak within %.0f ms\n", burst, 1000 * latest);
   std::printf("hand    worst: %.0f cents off; %d moves: %.0f dB hole, %.0f dB flare\n", off, count, hole, flare);
 }
 

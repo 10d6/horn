@@ -19,8 +19,9 @@ play, and PRs 3, 4 and 5 end in a round of listening.
 | **10. Room, placement, level** (done) | synthkit's reverb and EQ. The bell faces away from the listener, so the default needs some room. The whole synth louder | Level with other instruments, no clipping; a default room that suits it. *Listening* |
 | **11. Players, presets, keyswitches** (done) | Ensembles as synthkit multis, each player a different person in a different seat; solo presets; articulation keyswitches; the page in order | Four horns sound like four players. *Listening* |
 | **12. Speed** (done) | The same sound for less work | Twice as fast; renders match PR 11's |
-| **13. More like a person** (this one) | Added after a blind test against the recordings: flutter, quicker starts, breath noise, more highs when loud | As near the recordings as they can be measured. *A second blind test, other notes* |
-| **14. v0.1.0** | The voice limit, Ableton Live 11, the last look at names that can't change afterwards | Tagged release |
+| **13. More like a person** (done) | Added after a blind test against the recordings: flutter, quicker starts, breath noise, more highs when loud | As near the recordings as they can be measured. *Blind tests, other notes* |
+| **14. Docs and tools** (done) | The docs checked against the code; the scripts used along the way kept in `tools/` | The sound is bit for bit the same |
+| **15. v0.1.0** (next) | The voice limit, Ableton Live 11, the last look at names that can't change afterwards | Tagged release |
 
 Gaps found in synthkit become small PRs there. What is learned here goes back
 to instrument-research.
@@ -31,6 +32,7 @@ to instrument-research.
 - **Legato by default,** then Mono (every note tongued) and Poly (a section).
 - **No sustain pedal and no kit envelope:** the player's breath holds and shapes the note.
 - **Hand-stopping is part of the first release,** since there is no hurry.
+- **Four versions of PR 13's starts were compared blind, and the last was kept** (listening log).
 - **The tables are public; recordings are not included.** No licence chosen yet.
   Iowa's samples have no formal licence: get written confirmation before a
   commercial release.
@@ -52,7 +54,19 @@ to instrument-research.
 | PR 11 | "See if you can get it to run faster without changing the sound" | One horn took 10 % of a core in the browser, eight took over half | PR 12: about twice as fast |
 | Blind test 1, after PR 12: 12 pairs, a recording and the model matched in pitch, length and level | Told them apart in 7 of 12 (chance is 6), but in all 5 where they were "fairly sure" (the other 7: 2). What gave it away: the fake was too steady (D4 mf, A♭3 ff), the start (D5 mf, E♭4 ff), the tone (C4 pp) | The real pitch flutters by 1 to 2 cents between 4 and 12 Hz, the model's by 0.2. From C4 to G4 the real horn builds up in about 24 ms at mf and ff, the model in 45 to 53. Real loud notes have 10 dB more from 4 to 8 kHz | PR 13 |
 | Blind test 2, first version of PR 13: 12 other notes | 8 of 12, 2 of the 3 "fairly sure". One of those, D2 mf, was spoiled: Iowa's own recording clicks 0.12 s into the note. Nobody mentioned steadiness or tone; what was named each time was the start | After 10 to 20 ms the model's start sagged, its highs by up to 16 dB (C♯5 and up, pp), and then filled in. The real horn's don't | The tongue's buzz lasts longer |
-| Blind test 3, second version of PR 13: 12 other notes | 9 of 12, 6 of 7 "fairly sure", and playing it: "some regression. I wonder if the attack ends too soon" | It did: full brightness at 50 ms, then 2 to 3 dB down until 400 ms, where the real horn goes on growing. The pitch at the start had become too tidy (6 to 11 cents of unrest from C4 up; real 16 to 23), and the real horn's puff of air was missing | Settling without the dip, a buzz a little off the note, the puff |
+| Blind test 3, second version of PR 13: 12 other notes | 9 of 12, 6 of 7 "fairly sure", and playing it: "some regression. I wonder if the attack ends too soon" | It did: full brightness at 50 ms, then 2 to 3 dB down until 400 ms, where the real horn goes on growing. The pitch at the start had become too tidy (6 to 15 cents of unrest from C4 up; real 16 to 23), and the real horn's puff of air was missing | Settling without the dip, a buzz a little off the note, the puff |
+| Blind comparison of four builds, five phrases each: before PR 13, and its three versions | Best: the third version twice (low and strong, fast repeats), the first once (soft and high), all alike twice (fanfare, separate notes). Worst: the second version twice, before PR 13 once | | The third version stays. PR 13 approved |
+
+## Known faults
+
+Found when the docs were checked after PR 13 (`tools/builds.py`, `tools/recordings.py`). None has been heard yet, or asked about.
+
+- **Very soft stopped notes speak late:** 164 ms from the key to 3 dB below their level (median, Dynamics 0), against 99 before PR 13. The slower
+  breath PR 13 gave stopped notes is right at mf and ff (72 and 86 ms) and too slow here.
+- **Loud notes from C4 to G4 are too noisy at first:** between 40 and 80 ms there is 14 to 19 dB more between the harmonics than on the Iowa horn. It isn't
+  the puff (with Breath at 0 it is still there); some of it is the buzz being off the note. At mf the puff itself is about 12 dB too strong for the first 10 ms.
+- **Loud notes below C3 brighten too early,** by 6 to 13 dB between 40 and 120 ms.
+- **Five presets can touch the limiter** at full velocity, by up to 1 dB (`--check` warns): most of all *Stopped, Biting*.
 
 ## Known before starting
 
@@ -230,7 +244,8 @@ numbers only, not by ear.
 - **B1 to E2 don't stop.** Up to C♯2 they don't sound, and D2 and E2 aren't reliable. The hand goes only halfway there.
 - **Half-stopped, F♯3 to B3 fell off their resonance at ff.** Easing off made it worse; lips 100 cents tighter cured it.
 - **Opening the bell flares,** by 8 dB (median), up to 17, unless the player eases off first. Now 1 dB. Slurs from stopped to open can still flare by up to 8 dB.
-- **Of 3,492 slurs, glides and bends with the hand in, 7 missed,** mostly to or from F5. `tests/model_test.cpp` has a smaller set.
+- **Of 3,492 slurs, glides and bends with the hand in, 7 missed,** mostly to or from F5. `tests/model_test.cpp` has a smaller set, and
+  `tools/slurs.py hand=1` tries all the slurs (after PR 13: 3 to 5 of 2,196 miss for each way of using the hand).
 - **Start-up** would have tripled with the filters for two more hands (49 to 146 ms); writing out the filter design's arithmetic brought it to 77.
 - **Stopped attacks** need 0.6 of the open tongue to speak as gently. Low stopped notes slip with lips even 60 cents tighter, and burst if overblown.
 
@@ -285,28 +300,32 @@ numbers only, not by ear.
 All 96 Iowa notes were measured against the same notes from the model (medians by range and loudness).
 
 - **The pitch never moved between 4 and 12 Hz.** Wander was slower than that and grain faster, and nothing lay between. A
-  third movement, a new value 14 times a second, brings the flutter to 1.2 to 1.5 cents from C3 up (real: 1.1 to 1.9) and 2.4 to 5
-  below (3.1 to 4.4). It is part of Wander, where 1 is now the real horn.
+  third movement, a new value 14 times a second, brings the flutter to 1.2 to 1.6 cents from C3 up (real: 1.1 to 1.9) and 2.3 to 5.9
+  below (2.9 to 4.2). It is part of Wander, where 1 is now the real horn.
 - **Wander overdid the loudness on low notes.** It moved the lips' tension alone, by the same amount everywhere, and the sound swelled
   and faded with it. Now it goes by each note's `kLean` and takes less of the lips as they tighten, as the vibrato
-  does. Held notes swing by a median 1.1 dB instead of 3.6 (notes from B1 to F5). Above 3 notes break, so the control stops there (it was 6).
+  does. Held notes swing by a median 0.6 dB instead of 2.9 (`tools/builds.py unrest`). Above 3 notes break, so the control stops there (it was 6).
 - **The tongue's buzz has to last until the bell answers.** A sound takes about 20 ms to the bell and back (F horn), but above C4 the buzz was over
-  in 8 to 14 ms. In between, nothing held the lips and the start sagged. Now it lasts 1.5 to 2.5 times as long up there and is stronger.
+  in 8 to 14 ms. In between, nothing held the lips and the start sagged. Now it lasts 1.4 to 2.1 times as long up there and is 1.3 to 3 times as strong.
   It was at first too long and too exact: closer in level and brightness over 80 ms, yet easier to tell from a real horn. A start has to be
   judged by its pitch, its noise and the next 400 ms too.
-- **Starts have a puff of air.** For the first 20 to 40 ms the Iowa horn has about 13 dB more noise between its harmonics than later (C4 and up).
+- **Starts have a puff of air.** For the first 20 to 40 ms the Iowa horn has about 10 dB more noise between its harmonics than later (C4 and up, pp and mf; at ff
+  only 3 to 7).
 - **Nobody buzzes exactly the note.** The tongue's buzz is off by a random amount, about 40 cents rms at the default Variation. Missing with the lips' tension
   instead sounded as real, but sharp misses spoke up to 40 ms late.
 - **Settling dimmed the sound.** Its sharp part (to 0.4 s) tightened the lips without taking less of them, so the highs sank by 2 to 3 dB.
-- **Measure from the key as well.** Lining notes up by their start hides how late they speak. From the key to nearly full level now takes about 45 ms.
+- **Measure from the key as well.** Lining notes up by their start hides how late they speak. From the key to 3 dB below its level a note now takes 40 to 50 ms at velocity 64 and up,
+  and 83 at 40 (before PR 13: 70 to 80, and 110).
 - **Slurs keep their own length of buzz** (`slurPeriods`), so they sound as they did. Stopped notes get a lighter tongue and slower breath, to start
-  as gently as in PR 9.
+  about as gently as in PR 9.
 - **Breath noise** is made at the lips by the flow squared, dark (three low-passes at 500 Hz), and brightened by the steepening like the rest. That
   one rule fits the noise between the harmonics from 0.5 to 8 kHz to about 5 dB at mf and ff, over the whole range. With the
   noise added after the steepening it did not fit both.
-- **Most of what the recordings have above 4 kHz in soft notes is the recorder.** It stays at -99 dBFS from 8 to 15 kHz whatever is played
-  (16 bits), so soft notes can't say how much air there is up there. Loud ones can.
+- **Most of what the recordings have above 4 kHz in soft notes is the recorder.** At pp there is -95 to -100 dBFS from 8 to 15 kHz in every
+  range, however loud the note itself (16 bits), so soft notes can't say how much air there is up there. At ff it is -76 to -92: loud ones can.
 - **The open bell's tone correction goes on above 4 kHz** now: 14 dB more at 6 kHz, 17 at 9. At ff 4 to 8 kHz is within 1 to 5 dB of the real
   horn (it was 8 to 12 under); above that up to 5 under (it was 20). More would make mf too bright. The half-stopped and stopped bells are as they were.
 - **`tests/room.json` allows 2.5 dB more peak.** The room answers steady notes differently a few cents apart. Over 12 tunings the peaks and
   levels are as before.
+- **A test can be the thing that's wrong.** With the hand in, `slurs.py` first called 282 of 2,196 slurs missed. It also failed 19 of 111 held notes, which can't
+  miss: it looked closer around each low harmonic than 0.28 s of sound can show.

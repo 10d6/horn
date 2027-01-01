@@ -35,6 +35,7 @@ cmake -S /tmp/old -B /tmp/old/build -G Ninja && cmake --build /tmp/old/build --t
 
 **A `real` page has Iowa's recordings inside.** Send it to the listener, but never commit or publish it.
 Any setting can be tried without a build: `… held wander=0 air=200`.
+Starts differ by chance: before acting on a small difference, try a few draws with `player=1`, `player=2`, …
 
 ## Making the tables
 

@@ -110,9 +110,10 @@ Hold Horn::holdOn(int tube) const {
     h.breath *= blow;
     h.opening *= blow;
     h.rest *= blow;
+    const double slower = 1 + (kStoppedSwell - 1) * std::clamp(loudness, 0.0, 1.0);
     h.buzz *= kStoppedTongue;
-    h.swell *= kStoppedSwell;
-    h.buzzCentre *= kStoppedSwell;
+    h.swell *= slower;
+    h.buzzCentre *= slower;
   } else if (halves[tube] > 0 && loudness > 1) {
     // Half-stopped, the resonances are weaker, and loud notes from F#3 to B3 fall off them. Tighter lips hold on.
     h.lipHz *= std::exp2(kHalfTighter / 1200 * halves[tube] * std::min(loudness - 1, 1.0) * std::clamp((72 - kLowestNote - fingerings[tube]) / 6.0, 0.0, 1.0));

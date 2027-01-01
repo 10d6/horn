@@ -17,6 +17,7 @@ namespace horn {
 struct Hold {
   double resonanceHz = 100;
   double breath = 0, lipHz = 100, rest = 0, mass = 2, closing = 1e-4, opening = 0;
+  double sure = 0;     // how much surer of its pitch the note starts: 1 at ff from C4 up, 0 up to mf or up to A3
   double pull = 0.2;   // cents of pitch for each cent of the lips' tension (kLean)
   // The start: breath swells over `swell` seconds, and a soft buzz of the lips
   // near the pitch comes and goes over `buzzPeriods` of theirs.
@@ -53,6 +54,7 @@ inline Hold holdFor(const Bore& bore, double loudness, double ratio = 1) {
   h.slurBuzz = mix(&Setting::slurBuzz);
   h.slurPeriods = mix(&Setting::slurPeriods);
   h.pull = kLean[bore.midi - kLowestNote];
+  h.sure = std::clamp(loudness - 1, 0.0, 1.0) * std::clamp((bore.midi - 57) / 3.0, 0.0, 1.0);
   // The player holds the opening under pressure: the rest position is whatever gives it.
   h.rest = h.opening - h.breath / (h.mass * std::pow(2 * kPi * h.lipHz, 2));
   return h;
@@ -82,8 +84,8 @@ inline double handDriftFor(int place, int midi, double loudness) {
 inline double stoppedBlow(int midi, double loudness) {
   return std::exp2((0.5 + 0.25 * std::clamp(loudness, 0.0, 2.0)) * std::clamp((midi - 46) / 4.0, 0.0, 1.0));
 }
-// Their tongue, against an open note's, and how much slower their breath comes: with the same, they speak a
-// third sooner and brighter.
+// Their tongue, against an open note's, and how much slower their breath comes from mf up: with the same, they speak
+// a third sooner and brighter. Soft ones don't, and would be late with it.
 inline constexpr double kStoppedTongue = 0.45;
 inline constexpr double kStoppedSwell = 1.8;
 inline constexpr double kHalfTighter = 100;   // cents of the lips' frequency, at ff
@@ -268,12 +270,15 @@ class Note {
     settling = style.settling * std::min(1.0, std::pow(400 / f, 1.5)) * std::clamp(1 + style.spread * random.normal(), 0.0, 1.6);
     speed = style.speed;
     // Nobody buzzes exactly the note to start it: a little off, by chance, and the horn pulls the lips right.
-    const double astray = 85 * std::sqrt(std::max(0.0, style.spread)) * std::clamp(random.normal(), -2.0, 2.0);   // cents
-    // The tongue lets go with a puff: about 13 dB more air than later, on the Iowa horn.
+    // Loud, a bad miss or a very flat start would go on beating against the echo from the bell: rough for 0.2 s. Lower
+    // notes only brighten sooner for it, and they do that too soon already.
+    const double astray = 85 * std::sqrt(std::max(0.0, style.spread)) * std::clamp(random.normal(), hold.sure - 2, 2 - hold.sure);   // cents
+    // The tongue lets go with a puff: about 10 dB more air than later, on the Iowa horn.
     burst = 15 * strength / std::max(hold.buzz, 1e-9);
     fading = std::exp(-dt / kPuff);
     // The settling's two curves, carried on from step to step: it begins flat, and is a little sharp up to 0.44 s.
     flat = 1;
+    flatBy = 32 * (1 - 0.5 * hold.sure);
     sharp = std::exp(-0.44 / 0.06);
     flatter = std::exp(-dt * speed / 0.055);
     sharper = std::exp(dt * speed / 0.06);
@@ -426,7 +431,7 @@ class Note {
     double cents = wander * slow.next(random) + fluttering * flutter.next(random);
     double own = grain * quick.next(random);
     if (settling != 0) {   // while it is flat the lips are only looser: heavier too, they would speak late
-      own -= settling * 32 * flat / kPitchPerTension;
+      own -= settling * flatBy * flat / kPitchPerTension;
       cents += settling * 5.5 / (1 + sharp);
     }
     constexpr double kCent = 0.69314718055994530942 / 1200;
@@ -434,7 +439,7 @@ class Note {
     tension = sway * (own == 0 ? 1 : power(own * kCent));
   }
 
-  double burst = 0, fading = 1;
+  double burst = 0, fading = 1, flatBy = 32;
   Hold h, goal;
   Random random;
   Drift slow, flutter, quick;
